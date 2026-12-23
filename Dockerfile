@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # =============================================================================
-# Aque — Backend Dockerfile (multi-stage, ARM64)
+# Aque — Backend Dockerfile (multi-stage, linux/amd64)
 # =============================================================================
 
 # Stage 1: Build
