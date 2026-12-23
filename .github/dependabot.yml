@@ -1,0 +1,40 @@
+version: 2
+updates:
+  # cooldown: não adota release recém-publicada (janela para um pacote ou action
+  # comprometido ser detectado e retirado). Majors esperam mais.
+  # Grupos: cada dependência entra no PRIMEIRO grupo que casar. Majors vêm num PR
+  # semanal próprio; se o CI falhar, o PR é o lembrete do upgrade.
+  - package-ecosystem: maven
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
+    groups:
+      majors:
+        update-types: [major]
+      minor-e-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ['*']
+
+  # Imagens base do Dockerfile. O ecossistema docker não aceita semver-major-days:
+  # com ele, a config inteira fica inválida e o Dependabot para em todos os ecossistemas.
+  - package-ecosystem: docker
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
