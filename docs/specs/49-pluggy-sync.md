@@ -212,7 +212,7 @@ Cria/edita sempre `source=MANUAL`.
   - `app.pluggy.client-secret=${PLUGGY_CLIENT_SECRET:}`
   - `app.pluggy.item-ids=${PLUGGY_ITEM_IDS:}`
   - Formato de `item-ids`: `Instituição=<itemId>[:Pessoa]` separados por vírgula, ex.
-    `Itaú=<uuid>:Ana,Nubank=<uuid>`. `institution` = texto antes do `=`, `trim`, como está
+    `Banco Ação=<uuid>:Ana,BancoB=<uuid>`. `institution` = texto antes do `=`, `trim`, como está
     (acentos permitidos). `Pessoa` opcional, casada por nome sem diferenciar maiúsculas.
   - Parse numa função pura (`PluggyConnectionConfig.parse(String)` ou similar) → lista
     ordenada de `(institution, itemId, personName|null)`. Entrada malformada (sem `=`, itemId
@@ -315,7 +315,7 @@ Mapeamento (testes unitários do mapper)
 - [ ] 11. Dois lotes do mesmo `code` viram dois ativos.
 
 Configuração
-- [ ] 12. Parse aceita `Itaú=<id>:Ana,Nubank=<id>` (acento, pessoa opcional, espaços em volta)
+- [ ] 12. Parse aceita `Banco Ação=<id>:Ana,BancoB=<id>` (acento, pessoa opcional, espaços em volta)
   e descarta entrada malformada sem lançar exceção.
 
 Cliente
