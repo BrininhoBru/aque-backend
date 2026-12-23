@@ -1,7 +1,7 @@
 # Substituir o import da B3 pela sincronização com a Pluggy
 
 - **Issue:** #49 — https://github.com/BrininhoBru/aque-backend/issues/49
-- **Status:** Draft
+- **Status:** Implemented
 - **Repo:** BrininhoBru/aque-backend
 - **Par no front:** BrininhoBru/aque-web#68 — `docs/specs/68-pluggy-sync.md` (mesma seção
   "Contrato de API")
@@ -285,68 +285,68 @@ service/controller de integração; o próprio client é testado com `MockRestSe
 ## Critério de aceite
 
 Remoção da B3
-- [ ] 1. `POST /assets/import` responde 405 (rota removida; `/assets/{id}` só aceita PUT/DELETE);
+- [x] 1. `POST /assets/import` responde 405 (rota removida; `/assets/{id}` só aceita PUT/DELETE);
   rota inexistente responde 404 — `GlobalExceptionHandler` passa a mapear
   `NoResourceFoundException`→404 e `HttpRequestMethodNotSupportedException`→405, que antes
   viravam 500; nenhum `AssetImport*`, `XSSFWorkbook` ou import de
   `org.apache.poi` resta em `src/`; `poi-ooxml` saiu do `pom.xml`; o bloco de multipart saiu do
   `application.properties`.
-- [ ] 2. Após a V10 num banco com ativos (importados e manuais), `assets` fica vazia; a tabela
+- [x] 2. Após a V10 num banco com ativos (importados e manuais), `assets` fica vazia; a tabela
   tem as colunas novas, não tem `external_code`, aceita `type='CONTA'` e rejeita `source`
   fora de `MANUAL|PLUGGY`; `pluggy_connections` existe. Coberto por teste de integração.
 
 Contrato e ativos manuais
-- [ ] 3. `GET /assets` devolve exatamente os campos do contrato (sem `externalCode`, sem
+- [x] 3. `GET /assets` devolve exatamente os campos do contrato (sem `externalCode`, sem
   `pluggyItemId`).
-- [ ] 4. `POST /assets` grava `source=MANUAL` e aceita `type=CONTA`.
-- [ ] 5. `PUT` e `DELETE` em ativo `PLUGGY` → 409 com as mensagens do contrato; em ativo
+- [x] 4. `POST /assets` grava `source=MANUAL` e aceita `type=CONTA`.
+- [x] 5. `PUT` e `DELETE` em ativo `PLUGGY` → 409 com as mensagens do contrato; em ativo
   `MANUAL` seguem funcionando como hoje.
-- [ ] 6. `GET /assets/net-worth` soma todos os ativos, inclusive `CONTA` e `PLUGGY`.
+- [x] 6. `GET /assets/net-worth` soma todos os ativos, inclusive `CONTA` e `PLUGGY`.
 
 Mapeamento (testes unitários do mapper)
-- [ ] 7. Cada regra de tipo da Abordagem tem teste (incl. `REAL_ESTATE_FUND`→`FUNDO`,
+- [x] 7. Cada regra de tipo da Abordagem tem teste (incl. `REAL_ESTATE_FUND`→`FUNDO`,
   `STOCK`→`ACAO`, `FIXED_INCOME`→`RENDA_FIXA`, desconhecido→`OUTRO`).
-- [ ] 8. `currentValue` usa `balance`, nunca `amount` (teste com os dois diferentes).
-- [ ] 9. `TOTAL_WITHDRAWAL`→`WITHDRAWN`; saldo 0→`ZERO_BALANCE`; data de valor 31 dias antes
+- [x] 8. `currentValue` usa `balance`, nunca `amount` (teste com os dois diferentes).
+- [x] 9. `TOTAL_WITHDRAWAL`→`WITHDRAWN`; saldo 0→`ZERO_BALANCE`; data de valor 31 dias antes
   →`STALE`; exatamente 30 dias antes → importa; ordem de precedência respeitada quando mais
   de um motivo se aplica.
-- [ ] 10. Conta `CREDIT` → `CREDIT_ACCOUNT`; conta corrente com saldo → `CONTA` com nome
+- [x] 10. Conta `CREDIT` → `CREDIT_ACCOUNT`; conta corrente com saldo → `CONTA` com nome
   `"Conta corrente <institution>"`; poupança zerada → `ZERO_BALANCE`.
-- [ ] 11. Dois lotes do mesmo `code` viram dois ativos.
+- [x] 11. Dois lotes do mesmo `code` viram dois ativos.
 
 Configuração
-- [ ] 12. Parse aceita `Banco Ação=<id>:Ana,BancoB=<id>` (acento, pessoa opcional, espaços em volta)
+- [x] 12. Parse aceita `Banco Ação=<id>:Ana,BancoB=<id>` (acento, pessoa opcional, espaços em volta)
   e descarta entrada malformada sem lançar exceção.
 
 Cliente
-- [ ] 13. Com `MockRestServiceServer`: autentica uma vez e reusa a apiKey nas chamadas
+- [x] 13. Com `MockRestServiceServer`: autentica uma vez e reusa a apiKey nas chamadas
   seguintes; percorre todas as páginas; 4xx vira `PluggyException` com o `code` da Pluggy;
   5xx vira `PLUGGY_UNAVAILABLE`; a mensagem da exceção não contém secret nem apiKey.
 
 Sincronização (integração, Testcontainers, `PluggyClient` mockado)
-- [ ] 14. Sincronizar duas vezes com a mesma resposta deixa a mesma contagem e o mesmo total
+- [x] 14. Sincronizar duas vezes com a mesma resposta deixa a mesma contagem e o mesmo total
   em `assets` (idempotência).
-- [ ] 15. Sincronizar com uma posição a menos remove essa posição (substituição, não upsert).
-- [ ] 16. Ativos `MANUAL` permanecem intactos após sincronizar.
-- [ ] 17. Com duas conexões, a segunda falhando: a primeira atualiza; os ativos anteriores da
+- [x] 15. Sincronizar com uma posição a menos remove essa posição (substituição, não upsert).
+- [x] 16. Ativos `MANUAL` permanecem intactos após sincronizar.
+- [x] 17. Com duas conexões, a segunda falhando: a primeira atualiza; os ativos anteriores da
   segunda continuam iguais; a resposta traz `FAILED` + `error` só na segunda;
   `pluggy_connections` registra `last_error` e mantém o `last_success_at` anterior.
-- [ ] 18. Pessoa da configuração inexistente → aquela conexão `FAILED` `PERSON_NOT_FOUND`.
-- [ ] 19. Resposta de `POST /assets/sync` segue o contrato (ordem da configuração, `imported`,
+- [x] 18. Pessoa da configuração inexistente → aquela conexão `FAILED` `PERSON_NOT_FOUND`.
+- [x] 19. Resposta de `POST /assets/sync` segue o contrato (ordem da configuração, `imported`,
   `totalValue`, `ignored` com motivos).
-- [ ] 20. Sem configuração → `POST /assets/sync` 409 "não configurada"; `GET
+- [x] 20. Sem configuração → `POST /assets/sync` 409 "não configurada"; `GET
   /assets/connections` → `[]`.
-- [ ] 21. Sincronização concorrente → a segunda recebe 409 "já em andamento".
-- [ ] 22. `GET /assets/connections` segue o contrato e limpa `lastError` após sucesso.
-- [ ] 23. Todos os endpoints novos exigem JWT: sem token → 403 (contrato 401/403 do
+- [x] 21. Sincronização concorrente → a segunda recebe 409 "já em andamento".
+- [x] 22. `GET /assets/connections` segue o contrato e limpa `lastError` após sucesso.
+- [x] 23. Todos os endpoints novos exigem JWT: sem token → 403 (contrato 401/403 do
   `CLAUDE.md` — 401 é só login com credencial errada; não mudar isso).
 
 Job e operação
-- [ ] 24. `PluggySyncJob` tem `@Lazy(false)` e o cron/zona da Abordagem; sem configuração, só
+- [x] 24. `PluggySyncJob` tem `@Lazy(false)` e o cron/zona da Abordagem; sem configuração, só
   loga e não lança.
-- [ ] 25. Nenhum log do pacote `pluggy` contém valor monetário, nome de ativo, itemId, apiKey ou
+- [x] 25. Nenhum log do pacote `pluggy` contém valor monetário, nome de ativo, itemId, apiKey ou
   secret (revisão de código).
-- [ ] 26. `.env.example`, `CLAUDE.md` e `INTEGRATIONS.md` atualizados; nenhum valor real em
+- [x] 26. `.env.example`, `CLAUDE.md` e `INTEGRATIONS.md` atualizados; nenhum valor real em
   nenhum arquivo.
-- [ ] 27. `./mvnw test` passa por inteiro; commit da mudança é `feat!:` (ou com rodapé
+- [x] 27. `./mvnw test` passa por inteiro; commit da mudança é `feat!:` (ou com rodapé
   `BREAKING CHANGE:`).
