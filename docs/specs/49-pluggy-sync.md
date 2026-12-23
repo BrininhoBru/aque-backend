@@ -285,7 +285,10 @@ service/controller de integração; o próprio client é testado com `MockRestSe
 ## Critério de aceite
 
 Remoção da B3
-- [ ] 1. `POST /assets/import` responde 404; nenhum `AssetImport*`, `XSSFWorkbook` ou import de
+- [ ] 1. `POST /assets/import` responde 405 (rota removida; `/assets/{id}` só aceita PUT/DELETE);
+  rota inexistente responde 404 — `GlobalExceptionHandler` passa a mapear
+  `NoResourceFoundException`→404 e `HttpRequestMethodNotSupportedException`→405, que antes
+  viravam 500; nenhum `AssetImport*`, `XSSFWorkbook` ou import de
   `org.apache.poi` resta em `src/`; `poi-ooxml` saiu do `pom.xml`; o bloco de multipart saiu do
   `application.properties`.
 - [ ] 2. Após a V10 num banco com ativos (importados e manuais), `assets` fica vazia; a tabela

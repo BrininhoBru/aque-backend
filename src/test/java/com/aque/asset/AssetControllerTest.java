@@ -191,6 +191,28 @@ class AssetControllerTest extends BaseIntegrationTest {
     }
 
     @Test
+    void importarPosicaoB3_endpointRemovido_deveRetornar405() throws Exception {
+        // /assets/{id} casa o caminho, mas só aceita PUT/DELETE
+        mockMvc.perform(multipart("/assets/import")
+                        .file("file", new byte[]{1})
+                        .header("Authorization", token))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.status").value(405))
+                .andExpect(jsonPath("$.message").value("Método não permitido"))
+                .andExpect(jsonPath("$.timestamp").exists());
+    }
+
+    @Test
+    void rotaInexistente_deveRetornar404() throws Exception {
+        mockMvc.perform(get("/assets/import/inexistente")
+                        .header("Authorization", token))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.message").value("Recurso não encontrado"))
+                .andExpect(jsonPath("$.timestamp").exists());
+    }
+
+    @Test
     void listarAtivos_ativoPluggy_trazExatamenteOsCamposDoContrato() throws Exception {
         assetRepository.deleteAll();
         pluggyAsset("CDB FICTICIO", AssetType.RENDA_FIXA, "100.00");
