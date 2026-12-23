@@ -74,9 +74,9 @@ Narrower, path-triggered conventions live in `.claude/rules/` (style, testing, s
 
 ## Workflow
 
-- Never commit directly to `main` or `dev` — always via PR (see `.claude/rules/standards.md`). PRs target `dev`; `main` only moves via a `dev` → `main` release PR, which is what triggers `docker-publish.yml` (a push to `dev` builds/deploys nothing).
+- Never commit directly to `main` or `dev` — always via PR (see `.claude/rules/standards.md`). PRs target `dev`; `main` only moves via a `dev` → `main` release PR, which is the only push that publishes an image. `.github/workflows/ci.yml` runs `test` (`./mvnw -B verify`, Testcontainers) → `build` (Docker image, linux/amd64) → `report` on every PR and push to `dev`/`main`; only a push to `main` pushes the image to GHCR (`latest` + `sha-<commit>`). Third-party actions are pinned by commit SHA and kept current by Dependabot (`.github/dependabot.yml`, targets `dev`).
 - Commit messages follow Conventional Commits (`feat:`, `fix:`, `chore:`...) — the `commit-msg` skill generates and commits directly.
-- Known gaps against `.claude/rules/standards.md`'s mandatory tooling: no automated lint/format, no pre-commit hook, no semantic-release/automatic versioning, and CI (`docker-publish.yml`) doesn't gate on lint/tests — none of that tooling is set up in this repo yet.
+- Known gaps against `.claude/rules/standards.md`'s mandatory tooling: no automated lint/format (no Spotless/Checkstyle, so CI has no quality stage), no pre-commit hook, no semantic-release/automatic versioning. CI does gate on tests (`ci.yml`).
 
 ## Common flows
 
