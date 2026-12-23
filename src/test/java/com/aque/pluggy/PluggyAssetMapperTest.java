@@ -96,6 +96,18 @@ class PluggyAssetMapperTest {
     }
 
     @Test
+    void map_dataMalformada_importaSemDataDeValor() {
+        PluggyInvestment investment = new PluggyInvestment("inv-1", "CDB FICTICIO", null, "FIXED_INCOME", "CDB",
+                BigDecimal.TEN, null, "ACTIVE", "01/12/2026", "15/01/2025");
+
+        PluggyMappingResult result = mapInvestments(investment);
+
+        assertThat(result.assets()).hasSize(1);
+        assertThat(result.assets().getFirst().getValueDate()).isNull();
+        assertThat(result.assets().getFirst().getPurchaseDate()).isNull();
+    }
+
+    @Test
     void map_statusTotalWithdrawal_ignoraComoWithdrawn() {
         assertThat(reasonOf(investment("TOTAL_WITHDRAWAL", "10.00", SYNC_DATE)))
                 .isEqualTo(IgnoredPosition.Reason.WITHDRAWN);

@@ -10,6 +10,7 @@ import com.aque.person.Person;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -136,6 +137,12 @@ public final class PluggyAssetMapper {
         if (dateTime == null || dateTime.length() < 10) {
             return null;
         }
-        return LocalDate.parse(dateTime.substring(0, 10));
+        try {
+            return LocalDate.parse(dateTime.substring(0, 10));
+        } catch (DateTimeParseException e) {
+            // data fora do formato ISO: a posição entra sem data (e sem o filtro STALE) em vez
+            // de derrubar a conexão inteira
+            return null;
+        }
     }
 }
