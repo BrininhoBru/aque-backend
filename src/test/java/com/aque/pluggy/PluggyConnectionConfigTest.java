@@ -43,4 +43,28 @@ class PluggyConnectionConfigTest {
         assertThat(PluggyConnectionConfig.parse(null)).isEmpty();
         assertThat(PluggyConnectionConfig.parse(" , ")).isEmpty();
     }
+
+    @Test
+    void parse_instituicaoMaiorQue50Caracteres_eDescartadaSemLancar() {
+        List<PluggyConnectionConfig> connections =
+                PluggyConnectionConfig.parse("X".repeat(51) + "=" + ITEM_A + ",Nubank=" + ITEM_B);
+
+        assertThat(connections).containsExactly(new PluggyConnectionConfig("Nubank", ITEM_B, null));
+    }
+
+    @Test
+    void parse_itemIdMaiorQue36Caracteres_eDescartadoSemLancar() {
+        List<PluggyConnectionConfig> connections =
+                PluggyConnectionConfig.parse("Itaú=" + ITEM_A + "0,Nubank=" + ITEM_B);
+
+        assertThat(connections).containsExactly(new PluggyConnectionConfig("Nubank", ITEM_B, null));
+    }
+
+    @Test
+    void parse_limitesExatos_saoAceitos() {
+        String institution = "X".repeat(50);
+
+        assertThat(PluggyConnectionConfig.parse(institution + "=" + ITEM_A))
+                .containsExactly(new PluggyConnectionConfig(institution, ITEM_A, null));
+    }
 }

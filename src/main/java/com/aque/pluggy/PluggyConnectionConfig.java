@@ -14,6 +14,11 @@ import java.util.List;
 @Slf4j
 public record PluggyConnectionConfig(String institution, String itemId, String personName) {
 
+    // tamanhos das colunas (pluggy_connections.institution/item_id, assets.institution/
+    // pluggy_item_id): uma entrada maior estouraria a gravação no meio da sincronização
+    private static final int INSTITUTION_MAX_LENGTH = 50;
+    private static final int ITEM_ID_MAX_LENGTH = 36;
+
     public static List<PluggyConnectionConfig> parse(String value) {
         List<PluggyConnectionConfig> connections = new ArrayList<>();
         if (value == null) {
@@ -50,7 +55,8 @@ public record PluggyConnectionConfig(String institution, String itemId, String p
         String itemId = (colon < 0 ? rest : rest.substring(0, colon)).trim();
         String personName = colon < 0 ? "" : rest.substring(colon + 1).trim();
 
-        if (institution.isEmpty() || itemId.isEmpty()) {
+        if (institution.isEmpty() || itemId.isEmpty()
+                || institution.length() > INSTITUTION_MAX_LENGTH || itemId.length() > ITEM_ID_MAX_LENGTH) {
             return null;
         }
         return new PluggyConnectionConfig(institution, itemId, personName.isEmpty() ? null : personName);

@@ -140,12 +140,18 @@ public class PluggySyncService {
     private ConnectionSyncResult fail(PluggyConnectionConfig connection, LocalDateTime attemptAt, String code) {
         String error = code.length() > LAST_ERROR_MAX_LENGTH ? code.substring(0, LAST_ERROR_MAX_LENGTH) : code;
         log.error("Falha ao sincronizar a conexão {} com a Pluggy: {}", connection.institution(), error);
-        transactionTemplate.executeWithoutResult(status -> {
-            PluggyConnection state = connectionState(connection);
-            state.setLastAttemptAt(attemptAt);
-            state.setLastError(error);
-            connectionRepository.save(state);
-        });
+        try {
+            transactionTemplate.executeWithoutResult(status -> {
+                PluggyConnection state = connectionState(connection);
+                state.setLastAttemptAt(attemptAt);
+                state.setLastError(error);
+                connectionRepository.save(state);
+            });
+        } catch (RuntimeException e) {
+            // não registrar o erro não pode impedir as próximas conexões nem virar 500
+            log.error("Falha ao registrar o erro da conexão {}: {}",
+                    connection.institution(), e.getClass().getSimpleName());
+        }
         return ConnectionSyncResult.failed(connection.institution(), error);
     }
 
