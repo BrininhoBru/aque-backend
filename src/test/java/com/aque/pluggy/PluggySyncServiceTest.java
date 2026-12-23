@@ -154,6 +154,22 @@ class PluggySyncServiceTest extends BaseIntegrationTest {
     }
 
     @Test
+    void sincronizar_falhaDepoisDoDeleteNaTransacao_mantemAtivosAnterioresERegistraErro() {
+        syncService.sync();
+        // name é VARCHAR(255): o insert falha depois do delete, dentro da mesma transação
+        stubAlfa(List.of(investment("inv-1", "X".repeat(256), "100.00")));
+
+        AssetSyncResponse response = syncService.sync();
+
+        assertThat(response.connections().getFirst().status()).isEqualTo(ConnectionSyncResult.Status.FAILED);
+        assertThat(response.connections().getFirst().error()).isEqualTo("UNEXPECTED_ERROR");
+        assertThat(namesOf(ITEM_ALFA))
+                .containsExactlyInAnyOrder("CDB FICTICIO", "LCI FICTICIA", "Conta corrente Banco Alfa");
+        assertThat(connectionRepository.findById(ITEM_ALFA).orElseThrow().getLastError()).isEqualTo("UNEXPECTED_ERROR");
+        assertThat(response.connections().get(1).status()).isEqualTo(ConnectionSyncResult.Status.SUCCESS);
+    }
+
+    @Test
     void sincronizar_pessoaDaConfiguracaoInexistente_falhaComPersonNotFound() {
         personRepository.deleteAll();
 
