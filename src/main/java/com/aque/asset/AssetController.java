@@ -1,9 +1,11 @@
 package com.aque.asset;
 
 import com.aque.asset.dto.request.AssetRequest;
-import com.aque.asset.dto.response.AssetImportResponse;
 import com.aque.asset.dto.response.AssetResponse;
+import com.aque.asset.dto.response.AssetSyncResponse;
 import com.aque.asset.dto.response.NetWorthResponse;
+import com.aque.asset.dto.response.PluggyConnectionResponse;
+import com.aque.pluggy.PluggySyncService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -14,10 +16,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.UUID;
@@ -30,6 +30,7 @@ import java.util.UUID;
 public class AssetController {
 
     private final AssetService assetService;
+    private final PluggySyncService pluggySyncService;
 
     @Operation(
             summary = "Listar ativos",
@@ -77,13 +78,15 @@ public class AssetController {
 
     @Operation(
             summary = "Editar ativo",
-            description = "Edita um ativo existente",
+            description = "Edita um ativo cadastrado manualmente. Ativo sincronizado pela Pluggy não pode ser editado.",
             responses = {
                     @ApiResponse(responseCode = "200", description = "Ativo atualizado com sucesso",
                             content = @Content(schema = @Schema(implementation = AssetResponse.class))),
                     @ApiResponse(responseCode = "400", description = "Dados inválidos",
                             content = @Content),
                     @ApiResponse(responseCode = "404", description = "Ativo ou pessoa não encontrada",
+                            content = @Content),
+                    @ApiResponse(responseCode = "409", description = "Ativo sincronizado pela Pluggy",
                             content = @Content)
             }
     )
@@ -96,10 +99,12 @@ public class AssetController {
 
     @Operation(
             summary = "Excluir ativo",
-            description = "Exclui um ativo existente",
+            description = "Exclui um ativo cadastrado manualmente. Ativo sincronizado pela Pluggy não pode ser excluído.",
             responses = {
                     @ApiResponse(responseCode = "204", description = "Ativo excluído com sucesso"),
                     @ApiResponse(responseCode = "404", description = "Ativo não encontrado",
+                            content = @Content),
+                    @ApiResponse(responseCode = "409", description = "Ativo sincronizado pela Pluggy",
                             content = @Content)
             }
     )
@@ -111,30 +116,40 @@ public class AssetController {
     }
 
     @Operation(
-            summary = "Importar posição da B3",
+            summary = "Sincronizar com a Pluggy",
             description = """
-                    Importa ativos a partir do arquivo .xlsx de 'Posição' exportado pela Área do Investidor da B3.
+                    Busca na Pluggy (Open Finance) os investimentos e contas de cada conexão configurada \
+                    em `PLUGGY_ITEM_IDS` e substitui, conexão a conexão, os ativos `source=PLUGGY` dela. \
+                    Ativos manuais nunca são tocados. Também roda todo dia às 07h (America/Sao_Paulo).
 
-                    Cada linha é casada pelo código da posição ('Código de Negociação' em Ações e Fundo de \
-                    Investimento, 'Código' em Renda Fixa, 'Código ISIN' em Tesouro Direto), e não pelo nome do \
-                    produto — duas aplicações no mesmo papel são ativos distintos. Ativo importado antes desse \
-                    comportamento existir (sem `externalCode`) é adotado pelo nome no primeiro import.
-
-                    `sheets` traz a reconciliação por aba: `totalRead` é o que foi lido do arquivo e \
-                    `totalPersisted` o que virou ativo. Os dois divergirem significa que linhas distintas \
-                    colapsaram no mesmo ativo.
-
-                    `missing` lista ativos de um import anterior que não estão no arquivo (vendidos, vencidos, \
-                    ou extrato parcial). O import nunca apaga nada — a exclusão é decisão do usuário.""",
+                    `connections` traz uma entrada por conexão, na ordem da configuração. Uma conexão \
+                    `FAILED` mantém os ativos da sincronização anterior e traz em `error` um código curto \
+                    (o `code` da Pluggy, `PERSON_NOT_FOUND` ou `PLUGGY_UNAVAILABLE`). `ignored` lista as \
+                    posições não gravadas: `WITHDRAWN` (resgatada), `ZERO_BALANCE`, `STALE` (data de valor \
+                    com mais de 30 dias) e `CREDIT_ACCOUNT` (cartão).""",
             responses = {
-                    @ApiResponse(responseCode = "200", description = "Import processado (ver `created`/`updated`/`missing`/`errors`/`sheets`)"),
-                    @ApiResponse(responseCode = "400", description = "Arquivo vazio ou não é um .xlsx válido",
+                    @ApiResponse(responseCode = "200", description = "Sincronização executada (ver `status` de cada conexão)"),
+                    @ApiResponse(responseCode = "409", description = "Integração não configurada ou sincronização já em andamento",
                             content = @Content)
             }
     )
-    @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<AssetImportResponse> importFromXlsx(
-            @Parameter(description = "Arquivo .xlsx de 'Posição' da B3") @RequestParam("file") MultipartFile file) {
-        return ResponseEntity.ok(assetService.importFromXlsx(file));
+    @PostMapping("/sync")
+    public ResponseEntity<AssetSyncResponse> sync() {
+        return ResponseEntity.ok(pluggySyncService.sync());
+    }
+
+    @Operation(
+            summary = "Estado das conexões com a Pluggy",
+            description = """
+                    Uma entrada por conexão configurada, na mesma ordem da sincronização. Conexão nunca \
+                    sincronizada vem com `lastAttemptAt`, `lastSuccessAt` e `lastError` nulos; `lastError` \
+                    volta a nulo quando a tentativa seguinte dá certo. Sem configuração, lista vazia.""",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "Lista retornada com sucesso")
+            }
+    )
+    @GetMapping("/connections")
+    public ResponseEntity<List<PluggyConnectionResponse>> getConnections() {
+        return ResponseEntity.ok(pluggySyncService.getConnections());
     }
 }

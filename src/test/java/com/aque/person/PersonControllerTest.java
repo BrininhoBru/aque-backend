@@ -121,6 +121,7 @@ class PersonControllerTest extends BaseIntegrationTest {
         asset.setType(com.aque.asset.AssetType.ACAO);
         asset.setCurrentValue(BigDecimal.valueOf(314.48));
         asset.setPerson(person);
+        asset.setSource(com.aque.asset.AssetSource.MANUAL);
         assetRepository.save(asset);
 
         mockMvc.perform(delete("/persons/" + person.getId())

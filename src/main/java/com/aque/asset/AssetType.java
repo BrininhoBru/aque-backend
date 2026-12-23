@@ -6,5 +6,6 @@ public enum AssetType {
     FUNDO,
     CRIPTO,
     IMOVEL,
-    OUTRO
+    OUTRO,
+    CONTA
 }

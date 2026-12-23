@@ -4,20 +4,19 @@ import com.aque.BaseIntegrationTest;
 import com.aque.asset.dto.request.AssetRequest;
 import com.aque.person.Person;
 import com.aque.person.PersonRepository;
-import org.apache.poi.ss.usermodel.Row;
-import org.apache.poi.ss.usermodel.Sheet;
-import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
-import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import tools.jackson.databind.json.JsonMapper;
 
-import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -50,6 +49,7 @@ class AssetControllerTest extends BaseIntegrationTest {
         vale3.setType(AssetType.ACAO);
         vale3.setCurrentValue(new BigDecimal("314.48"));
         vale3.setPerson(bruno);
+        vale3.setSource(AssetSource.MANUAL);
         assetRepository.save(vale3);
 
         // sem pessoa — prova que o filtro por personId realmente exclui, não só "não quebra"
@@ -57,6 +57,7 @@ class AssetControllerTest extends BaseIntegrationTest {
         semPessoa.setName("BTCI11");
         semPessoa.setType(AssetType.FUNDO);
         semPessoa.setCurrentValue(new BigDecimal("204.60"));
+        semPessoa.setSource(AssetSource.MANUAL);
         assetRepository.save(semPessoa);
     }
 
@@ -190,203 +191,128 @@ class AssetControllerTest extends BaseIntegrationTest {
     }
 
     @Test
-    void importarPosicaoB3_deveCriarAtivosERetornar200() throws Exception {
-        MockMultipartFile file = posicaoAcoesFile("VALE3 - VALE S.A.", 314.48);
+    void listarAtivos_ativoPluggy_trazExatamenteOsCamposDoContrato() throws Exception {
+        assetRepository.deleteAll();
+        pluggyAsset("CDB FICTICIO", AssetType.RENDA_FIXA, "100.00");
 
-        mockMvc.perform(multipart("/assets/import")
-                        .file(file)
-                        .header("Authorization", token))
+        MvcResult result = mockMvc.perform(get("/assets").header("Authorization", token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.created.length()").value(1))
-                .andExpect(jsonPath("$.created[0].name").value("VALE3 - VALE S.A."))
-                .andExpect(jsonPath("$.updated.length()").value(0))
-                .andExpect(jsonPath("$.errors.length()").value(0));
+                .andExpect(jsonPath("$[0].source").value("PLUGGY"))
+                .andExpect(jsonPath("$[0].institution").value("Banco Ficticio"))
+                .andExpect(jsonPath("$[0].subtype").value("CDB"))
+                .andExpect(jsonPath("$[0].quantity").value(2.5))
+                .andExpect(jsonPath("$[0].purchaseDate").value("2026-01-15"))
+                .andExpect(jsonPath("$[0].valueDate").value("2026-01-31"))
+                .andExpect(jsonPath("$[0].person.name").value("Bruno"))
+                .andReturn();
+
+        var fields = JsonMapper.builder().build()
+                .readTree(result.getResponse().getContentAsString()).get(0).propertyNames();
+        assertThat(fields).containsExactlyInAnyOrder(
+                "id", "name", "type", "currentValue", "source", "institution", "subtype",
+                "quantity", "purchaseDate", "valueDate", "person");
     }
 
     @Test
-    void importarPosicaoB3_duasVezes_atualizaEmVezDeDuplicar() throws Exception {
-        MockMultipartFile file = posicaoAcoesFile("VALE3 - VALE S.A.", 314.48);
-        mockMvc.perform(multipart("/assets/import").file(file).header("Authorization", token))
-                .andExpect(status().isOk());
-
-        MockMultipartFile fileAtualizado = posicaoAcoesFile("VALE3 - VALE S.A.", 400.00);
-        mockMvc.perform(multipart("/assets/import")
-                        .file(fileAtualizado)
-                        .header("Authorization", token))
+    void listarAtivos_ativoManual_trazCamposDaPluggyNulos() throws Exception {
+        mockMvc.perform(get("/assets?personId=" + bruno.getId()).header("Authorization", token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.created.length()").value(0))
-                .andExpect(jsonPath("$.updated.length()").value(1))
-                .andExpect(jsonPath("$.updated[0].currentValue").value(400.00));
-
-        mockMvc.perform(get("/assets").header("Authorization", token))
-                .andExpect(jsonPath("$.length()").value(3)); // vale3 + semPessoa do setup + VALE3 - VALE S.A. importado (nomes diferentes)
+                .andExpect(jsonPath("$[0].source").value("MANUAL"))
+                .andExpect(jsonPath("$[0].institution").isEmpty())
+                .andExpect(jsonPath("$[0].subtype").isEmpty())
+                .andExpect(jsonPath("$[0].quantity").isEmpty())
+                .andExpect(jsonPath("$[0].purchaseDate").isEmpty())
+                .andExpect(jsonPath("$[0].valueDate").isEmpty());
     }
 
     @Test
-    void importarPosicaoB3_comNomeEmCaixaDiferente_atualizaAtivoExistente() throws Exception {
-        // fixture tem "VALE3" (maiúsculas) — importa em minúsculas pra provar que o
-        // casamento por nome+tipo é case-insensitive de verdade, não só por delegação
-        MockMultipartFile file = posicaoAcoesFile("vale3", 500.00);
+    void criarAtivo_tipoConta_gravaSourceManual() throws Exception {
+        String body = objectMapper.writeValueAsString(
+                new AssetRequest("Conta ficticia", AssetType.CONTA, new BigDecimal("10.00"), null));
 
-        mockMvc.perform(multipart("/assets/import")
-                        .file(file)
-                        .header("Authorization", token))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.created.length()").value(0))
-                .andExpect(jsonPath("$.updated.length()").value(1))
-                .andExpect(jsonPath("$.updated[0].currentValue").value(500.00));
-
-        mockMvc.perform(get("/assets").header("Authorization", token))
-                .andExpect(jsonPath("$.length()").value(2)); // sem duplicar
+        mockMvc.perform(post("/assets")
+                        .header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.type").value("CONTA"))
+                .andExpect(jsonPath("$.source").value("MANUAL"));
     }
 
     @Test
-    void importarPosicaoB3_duasAplicacoesNoMesmoPapel_patrimonioTotalBateComOArquivo() throws Exception {
-        // O bug da #37 ponta a ponta, com Postgres de verdade: duas aplicações no mesmo
-        // papel distintas só pelo Código colapsavam num ativo só, e o patrimônio total
-        // ficava menor que o do extrato sem nada denunciar
-        MockMultipartFile file = posicaoRendaFixaFile();
+    void editarAtivo_ativoPluggy_deveRetornar409() throws Exception {
+        Asset pluggy = pluggyAsset("CDB FICTICIO", AssetType.RENDA_FIXA, "100.00");
+        String body = objectMapper.writeValueAsString(
+                new AssetRequest("X", AssetType.OUTRO, BigDecimal.ONE, null));
 
-        mockMvc.perform(multipart("/assets/import")
-                        .file(file)
-                        .header("Authorization", token))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.created.length()").value(2))
-                .andExpect(jsonPath("$.totalRead").value(3500.00))
-                .andExpect(jsonPath("$.totalPersisted").value(3500.00));
+        mockMvc.perform(put("/assets/" + pluggy.getId())
+                        .header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.message").value("Ativo sincronizado pela Pluggy não pode ser editado"))
+                .andExpect(jsonPath("$.timestamp").exists());
+    }
 
-        // 3500 do arquivo + 314.48 + 204.60 do fixture
+    @Test
+    void excluirAtivo_ativoPluggy_deveRetornar409() throws Exception {
+        Asset pluggy = pluggyAsset("CDB FICTICIO", AssetType.RENDA_FIXA, "100.00");
+
+        mockMvc.perform(delete("/assets/" + pluggy.getId()).header("Authorization", token))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("Ativo sincronizado pela Pluggy não pode ser excluído"));
+    }
+
+    @Test
+    void patrimonioTotal_comContaEAtivoPluggy_somaTodos() throws Exception {
+        pluggyAsset("Conta corrente Banco Ficticio", AssetType.CONTA, "80.92");
+        pluggyAsset("CDB FICTICIO", AssetType.RENDA_FIXA, "400.00");
+
         mockMvc.perform(get("/assets/net-worth").header("Authorization", token))
-                .andExpect(jsonPath("$.totalValue").value(4019.08));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalValue").value(1000.00));
     }
 
     @Test
-    void importarPosicaoB3_mesmoArquivoComCodigoDuasVezes_naoDuplicaEMantemOPatrimonio() throws Exception {
-        mockMvc.perform(multipart("/assets/import").file(posicaoRendaFixaFile()).header("Authorization", token))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.created.length()").value(2));
-
-        mockMvc.perform(multipart("/assets/import")
-                        .file(posicaoRendaFixaFile())
-                        .header("Authorization", token))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.created.length()").value(0))
-                .andExpect(jsonPath("$.updated.length()").value(2))
-                .andExpect(jsonPath("$.missing.length()").value(0));
-
-        mockMvc.perform(get("/assets").header("Authorization", token))
-                .andExpect(jsonPath("$.length()").value(4)); // 2 do fixture + 2 importados
-        mockMvc.perform(get("/assets/net-worth").header("Authorization", token))
-                .andExpect(jsonPath("$.totalValue").value(4019.08));
+    void sincronizar_semConfiguracaoDaPluggy_deveRetornar409() throws Exception {
+        mockMvc.perform(post("/assets/sync").header("Authorization", token))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("Integração com a Pluggy não configurada"));
     }
 
     @Test
-    void importarPosicaoB3_ativoDeImportAnteriorAusente_entraEmMissingSemSerApagado() throws Exception {
-        mockMvc.perform(multipart("/assets/import").file(posicaoRendaFixaFile()).header("Authorization", token))
-                .andExpect(status().isOk());
-
-        // segundo extrato sem a renda fixa: o ativo não pode sumir do banco sozinho
-        mockMvc.perform(multipart("/assets/import")
-                        .file(posicaoAcoesFile("XPTO3 - XPTO S.A.", 290.20))
-                        .header("Authorization", token))
+    void listarConexoes_semConfiguracaoDaPluggy_retornaListaVazia() throws Exception {
+        mockMvc.perform(get("/assets/connections").header("Authorization", token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.missing.length()").value(2));
-
-        mockMvc.perform(get("/assets").header("Authorization", token))
-                .andExpect(jsonPath("$.length()").value(5));
+                .andExpect(jsonPath("$.length()").value(0));
     }
 
     @Test
-    void importarPosicaoB3_linhaRecusadaPeloBanco_importaAsOutrasEReportaAQuebrada() throws Exception {
-        // gatilho de verdade, não mock: o VARCHAR(255) da V7 recusa este nome. Antes da #40
-        // isso derrubava o import inteiro com 400 "arquivo inválido" — e o que já tinha sido
-        // gravado antes da linha ruim ficava no banco
-        MockMultipartFile file = posicaoAcoesComProdutoLongo();
-
-        mockMvc.perform(multipart("/assets/import")
-                        .file(file)
-                        .header("Authorization", token))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.created.length()").value(1))
-                .andExpect(jsonPath("$.created[0].name").value("XPTO3 - XPTO S.A."))
-                .andExpect(jsonPath("$.errors.length()").value(1))
-                .andExpect(jsonPath("$.errors[0].isInformational").value(false));
-
-        // a linha boa persistiu de verdade: 2 do fixture + 1 importada
-        mockMvc.perform(get("/assets").header("Authorization", token))
-                .andExpect(jsonPath("$.length()").value(3));
+    void sincronizar_semToken_deveRetornar403() throws Exception {
+        mockMvc.perform(post("/assets/sync"))
+                .andExpect(status().isForbidden());
     }
 
-    private MockMultipartFile posicaoAcoesComProdutoLongo() throws Exception {
-        byte[] xlsx;
-        try (XSSFWorkbook wb = new XSSFWorkbook()) {
-            Sheet sheet = wb.createSheet("Acoes");
-            Row header = sheet.createRow(0);
-            header.createCell(0).setCellValue("Produto");
-            header.createCell(1).setCellValue("Código de Negociação");
-            header.createCell(2).setCellValue("Valor Atualizado");
-
-            Row valida = sheet.createRow(1);
-            valida.createCell(0).setCellValue("XPTO3 - XPTO S.A.");
-            valida.createCell(1).setCellValue("XPTO3");
-            valida.createCell(2).setCellValue(290.20);
-
-            Row longa = sheet.createRow(2);
-            longa.createCell(0).setCellValue("X".repeat(300));
-            longa.createCell(1).setCellValue("XPTO4");
-            longa.createCell(2).setCellValue(109.80);
-
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            wb.write(out);
-            xlsx = out.toByteArray();
-        }
-        return new MockMultipartFile("file", "posicao.xlsx", null, xlsx);
+    @Test
+    void listarConexoes_semToken_deveRetornar403() throws Exception {
+        mockMvc.perform(get("/assets/connections"))
+                .andExpect(status().isForbidden());
     }
 
-    private MockMultipartFile posicaoRendaFixaFile() throws Exception {
-        byte[] xlsx;
-        try (XSSFWorkbook wb = new XSSFWorkbook()) {
-            Sheet sheet = wb.createSheet("Renda Fixa");
-            Row header = sheet.createRow(0);
-            header.createCell(0).setCellValue("Produto");
-            header.createCell(1).setCellValue("Código");
-            header.createCell(2).setCellValue("Valor Atualizado CURVA");
-
-            Row primeira = sheet.createRow(1);
-            primeira.createCell(0).setCellValue("CDB - BANCO XPTO S.A.");
-            primeira.createCell(1).setCellValue("CDB111AA11A");
-            primeira.createCell(2).setCellValue(1000.00);
-
-            Row segunda = sheet.createRow(2);
-            segunda.createCell(0).setCellValue("CDB - BANCO XPTO S.A.");
-            segunda.createCell(1).setCellValue("CDB222BB22B");
-            segunda.createCell(2).setCellValue(2500.00);
-
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            wb.write(out);
-            xlsx = out.toByteArray();
-        }
-        return new MockMultipartFile("file", "posicao.xlsx", null, xlsx);
-    }
-
-    private MockMultipartFile posicaoAcoesFile(String produto, double valorAtualizado) throws Exception {
-        byte[] xlsx;
-        try (XSSFWorkbook wb = new XSSFWorkbook()) {
-            Sheet sheet = wb.createSheet("Acoes");
-            Row header = sheet.createRow(0);
-            header.createCell(0).setCellValue("Produto");
-            header.createCell(1).setCellValue("Código de Negociação");
-            header.createCell(2).setCellValue("Valor Atualizado");
-            Row data = sheet.createRow(1);
-            data.createCell(0).setCellValue(produto);
-            // o ticker é o primeiro token do Produto no export da B3 ("VALE3 - VALE S.A.")
-            data.createCell(1).setCellValue(produto.split(" ")[0]);
-            data.createCell(2).setCellValue(valorAtualizado);
-
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            wb.write(out);
-            xlsx = out.toByteArray();
-        }
-        return new MockMultipartFile("file", "posicao.xlsx", null, xlsx);
+    private Asset pluggyAsset(String name, AssetType type, String value) {
+        Asset asset = new Asset();
+        asset.setName(name);
+        asset.setType(type);
+        asset.setCurrentValue(new BigDecimal(value));
+        asset.setSource(AssetSource.PLUGGY);
+        asset.setInstitution("Banco Ficticio");
+        asset.setPluggyItemId("00000000-0000-0000-0000-0000000000aa");
+        asset.setSubtype("CDB");
+        asset.setQuantity(new BigDecimal("2.5"));
+        asset.setPurchaseDate(LocalDate.of(2026, 1, 15));
+        asset.setValueDate(LocalDate.of(2026, 1, 31));
+        asset.setPerson(bruno);
+        return assetRepository.save(asset);
     }
 }

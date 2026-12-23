@@ -7,6 +7,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.UUID;
 
 @Entity
@@ -30,9 +31,29 @@ public class Asset {
     @Column(name = "current_value", nullable = false)
     private BigDecimal currentValue;
 
-    // identificador da posição no extrato da B3 (ver V9); nulo em ativo cadastrado à mão
-    @Column(name = "external_code")
-    private String externalCode;
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private AssetSource source;
+
+    // institution, pluggyItemId, subtype, quantity, purchaseDate e valueDate só existem em
+    // ativo vindo da Pluggy; nulos em ativo MANUAL
+    @Column(name = "institution")
+    private String institution;
+
+    @Column(name = "pluggy_item_id")
+    private String pluggyItemId;
+
+    @Column(name = "subtype")
+    private String subtype;
+
+    @Column(name = "quantity")
+    private BigDecimal quantity;
+
+    @Column(name = "purchase_date")
+    private LocalDate purchaseDate;
+
+    @Column(name = "value_date")
+    private LocalDate valueDate;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "person_id")
