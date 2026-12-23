@@ -10,7 +10,9 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 
@@ -29,13 +31,56 @@ class PluggyClientTest {
 
     private MockRestServiceServer server;
     private PluggyClient client;
+    private final MutableClock clock = new MutableClock(Instant.parse("2026-03-31T10:00:00Z"));
 
     @BeforeEach
     void setup() {
         RestClient.Builder builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
-        Clock clock = Clock.fixed(Instant.parse("2026-03-31T10:00:00Z"), ZoneOffset.UTC);
         client = new PluggyClient(builder, BASE_URL, CLIENT_ID, CLIENT_SECRET, clock);
+    }
+
+    @Test
+    void fetch_apiKeyAlemDe100Minutos_autenticaDeNovo() {
+        expectAuth(ExpectedCount.once());
+        expectEmptyAccountsPage();
+        expectAuth(ExpectedCount.once());
+        expectEmptyAccountsPage();
+
+        client.fetchAccounts(ITEM_ID);
+        clock.advance(Duration.ofMinutes(101));
+        client.fetchAccounts(ITEM_ID);
+
+        server.verify();
+    }
+
+    @Test
+    void fetch_paginaRespondendo401_autenticaDeNovoERepeteAPagina() {
+        expectAuth(ExpectedCount.once());
+        server.expect(requestTo(BASE_URL + "/accounts?itemId=" + ITEM_ID + "&page=1&pageSize=500"))
+                .andRespond(withStatus(HttpStatus.UNAUTHORIZED));
+        expectAuth(ExpectedCount.once());
+        expectEmptyAccountsPage();
+
+        List<PluggyAccount> accounts = client.fetchAccounts(ITEM_ID);
+
+        assertThat(accounts).isEmpty();
+        server.verify();
+    }
+
+    @Test
+    void fetch_paginaRespondendo401DuasVezes_lancaPluggyExceptionComOStatus() {
+        expectAuth(ExpectedCount.once());
+        server.expect(requestTo(BASE_URL + "/accounts?itemId=" + ITEM_ID + "&page=1&pageSize=500"))
+                .andRespond(withStatus(HttpStatus.UNAUTHORIZED));
+        expectAuth(ExpectedCount.once());
+        server.expect(requestTo(BASE_URL + "/accounts?itemId=" + ITEM_ID + "&page=1&pageSize=500"))
+                .andRespond(withStatus(HttpStatus.UNAUTHORIZED));
+
+        assertThatThrownBy(() -> client.fetchAccounts(ITEM_ID))
+                .isInstanceOf(PluggyException.class)
+                .extracting("code").isEqualTo("HTTP_401");
+        server.verify();
     }
 
     @Test
@@ -138,7 +183,40 @@ class PluggyClientTest {
                 .andRespond(withSuccess("{\"apiKey\":\"" + API_KEY + "\"}", MediaType.APPLICATION_JSON));
     }
 
+    private void expectEmptyAccountsPage() {
+        server.expect(requestTo(BASE_URL + "/accounts?itemId=" + ITEM_ID + "&page=1&pageSize=500"))
+                .andExpect(header("X-API-KEY", API_KEY))
+                .andRespond(withSuccess(page(1, "[]"), MediaType.APPLICATION_JSON));
+    }
+
     private static String page(int totalPages, String results) {
         return "{\"total\":1,\"totalPages\":" + totalPages + ",\"page\":1,\"results\":" + results + "}";
+    }
+
+    private static final class MutableClock extends Clock {
+        private Instant instant;
+
+        MutableClock(Instant instant) {
+            this.instant = instant;
+        }
+
+        void advance(Duration duration) {
+            instant = instant.plus(duration);
+        }
+
+        @Override
+        public Instant instant() {
+            return instant;
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
     }
 }

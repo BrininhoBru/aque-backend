@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
@@ -63,21 +64,11 @@ public class PluggyClient {
     }
 
     private <T> List<T> fetchAll(String path, String itemId, ParameterizedTypeReference<Page<T>> type) {
-        String key = apiKey();
         List<T> results = new ArrayList<>();
         int page = 1;
         int totalPages;
         do {
-            int current = page;
-            Page<T> response = call(() -> restClient.get()
-                    .uri(uri -> uri.path(path)
-                            .queryParam("itemId", itemId)
-                            .queryParam("page", current)
-                            .queryParam("pageSize", PAGE_SIZE)
-                            .build())
-                    .header(API_KEY_HEADER, key)
-                    .retrieve()
-                    .body(type));
+            Page<T> response = fetchPage(path, itemId, page, type);
             if (response == null || response.results() == null) {
                 throw new PluggyException(PluggyException.UNAVAILABLE);
             }
@@ -86,6 +77,40 @@ public class PluggyClient {
             page++;
         } while (page <= totalPages);
         return results;
+    }
+
+    // 401 numa página: a apiKey em cache foi rejeitada antes do TTL. Autentica de novo e tenta
+    // aquela página uma vez; um segundo 401 segue o mapeamento normal
+    private <T> Page<T> fetchPage(String path, String itemId, int page, ParameterizedTypeReference<Page<T>> type) {
+        String key = apiKey();
+        try {
+            return requestPage(path, itemId, page, type, key);
+        } catch (HttpClientErrorException.Unauthorized e) {
+            invalidateApiKey(key);
+        } catch (RestClientException e) {
+            throw toPluggyException(e);
+        }
+        String renewedKey = apiKey();
+        return call(() -> requestPage(path, itemId, page, type, renewedKey));
+    }
+
+    private <T> Page<T> requestPage(String path, String itemId, int page,
+                                    ParameterizedTypeReference<Page<T>> type, String key) {
+        return restClient.get()
+                .uri(uri -> uri.path(path)
+                        .queryParam("itemId", itemId)
+                        .queryParam("page", page)
+                        .queryParam("pageSize", PAGE_SIZE)
+                        .build())
+                .header(API_KEY_HEADER, key)
+                .retrieve()
+                .body(type);
+    }
+
+    private synchronized void invalidateApiKey(String rejectedKey) {
+        if (rejectedKey.equals(apiKey)) {
+            apiKey = null;
+        }
     }
 
     // synchronized: job e endpoint nunca rodam juntos (lock do PluggySyncService), mas o
@@ -109,15 +134,17 @@ public class PluggyClient {
     private static <T> T call(Supplier<T> request) {
         try {
             return request.get();
-        } catch (RestClientResponseException e) {
-            if (!e.getStatusCode().is4xxClientError()) {
-                throw new PluggyException(PluggyException.UNAVAILABLE);
-            }
-            throw new PluggyException(errorCode(e));
         } catch (RestClientException e) {
-            // I/O, timeout e JSON inválido
-            throw new PluggyException(PluggyException.UNAVAILABLE);
+            throw toPluggyException(e);
         }
+    }
+
+    private static PluggyException toPluggyException(RestClientException e) {
+        if (e instanceof RestClientResponseException response && response.getStatusCode().is4xxClientError()) {
+            return new PluggyException(errorCode(response));
+        }
+        // 5xx, I/O, timeout e JSON inválido
+        return new PluggyException(PluggyException.UNAVAILABLE);
     }
 
     private static String errorCode(RestClientResponseException e) {
