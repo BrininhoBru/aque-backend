@@ -56,7 +56,7 @@
 ## Build
 
 - `pom.xml` — single-module Maven project, no submodules
-- `Dockerfile` — multi-stage ARM64 build (`maven:3.9-eclipse-temurin-25` build stage → `eclipse-temurin:25-jre` runtime stage), Maven settings injected via Docker BuildKit secret (`maven_settings`) for the private GitHub Packages repo auth
+- `Dockerfile` — multi-stage linux/amd64 build (`maven:3.9-eclipse-temurin-25` build stage → `eclipse-temurin:25-jre` runtime stage)
 
 ## Platform Requirements
 
@@ -65,6 +65,6 @@
 - `./mvnw spring-boot:run` for local dev server (context path `/api`, port 8080 default)
 
 **Production:**
-- Target platform: Raspberry Pi 3B (ARM64) — see repo-root `fluxo-deploy-aque.md`
+- Target platform: x86_64 homelab server (Docker Compose + Traefik); the Raspberry Pi 3B target was retired
 - Runtime tuned for constrained hardware: `-Xmx256m -Xms128m -XX:+UseSerialGC`, `spring.main.lazy-initialization=true`, HikariCP capped at `maximum-pool-size=5` (`application-prod.properties`)
-- Deployed via Docker image built in GitHub Actions, pulled on the Pi
+- Deployed via Docker image built and published by `.github/workflows/ci.yml` on push to `main`, pulled on the homelab

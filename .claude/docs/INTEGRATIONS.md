@@ -39,7 +39,7 @@ Custom, self-hosted JWT auth (no external identity provider / OAuth):
 
 ## CI/CD & Deployment
 
-Self-hosted on a Raspberry Pi 3B (see repo-root `fluxo-deploy-aque.md`), production runtime is a Docker container built from `Dockerfile`. GitHub Actions builds the Docker image; image is pulled and run on the Pi.
+Self-hosted on an x86_64 homelab server, production runtime is a Docker container built from `Dockerfile`. `.github/workflows/ci.yml` runs the tests on every PR and push to `dev`/`main`, and on push to `main` publishes the image to GHCR (`latest` + `sha-<commit>`); the homelab pulls and runs it.
 
 ## Environment Configuration
 
