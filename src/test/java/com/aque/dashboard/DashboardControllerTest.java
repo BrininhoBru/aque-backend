@@ -7,6 +7,8 @@ import com.aque.category.CategoryRepository;
 import com.aque.category.CategoryType;
 import com.aque.person.Person;
 import com.aque.person.PersonRepository;
+import com.aque.recurring.RecurringGenerationRepository;
+import com.aque.recurring.RecurringTransactionRepository;
 import com.aque.split.SplitRule;
 import com.aque.split.SplitRuleItem;
 import com.aque.split.SplitRuleRepository;
@@ -50,9 +52,19 @@ class DashboardControllerTest extends BaseIntegrationTest {
     @Autowired
     private AssetRepository assetRepository;
 
+    @Autowired
+    private RecurringGenerationRepository recurringGenerationRepository;
+
+    @Autowired
+    private RecurringTransactionRepository recurringRepository;
+
     @BeforeEach
     void setup() {
+        // recurring_transactions tem FK pra categories e pode ter sido deixado por outra
+        // classe de teste (ex.: RecurringTransactionControllerTest)
         transactionRepository.deleteAll();
+        recurringGenerationRepository.deleteAll();
+        recurringRepository.deleteAll();
         splitRuleRepository.deleteAll();
         assetRepository.deleteAll();
         personRepository.deleteAll();
