@@ -106,4 +106,4 @@ aque-backend/
 **`src/main/resources/db/migration/`:** Flyway SQL migration scripts, the single source of truth for schema. Hand-written, committed.
 **`target/`:** Maven build output. Generated, not committed.
 **`.mvn/wrapper/`:** Maven wrapper JAR/config so `./mvnw` works without a system Maven install. Committed, not generated.
-**`.github/workflows/`:** CI pipeline definitions (build images for Raspberry Pi deploy per root `fluxo-deploy-aque.md`). Committed, not generated.
+**`.github/workflows/`:** CI pipeline (`ci.yml`: tests → Docker image build → report; publishes the image to GHCR only on push to `main`). Committed, not generated.

@@ -74,9 +74,23 @@ Narrower, path-triggered conventions live in `.claude/rules/` (style, testing, s
 
 ## Workflow
 
-- Never commit directly to `main` or `dev` — always via PR (see `.claude/rules/standards.md`). PRs target `dev`; `main` only moves via a `dev` → `main` release PR, which is what triggers `docker-publish.yml` (a push to `dev` builds/deploys nothing).
+- Never commit directly to `main` or `dev` — always via PR (see `.claude/rules/standards.md`). PRs target `dev`; `main` only moves via a `dev` → `main` release PR, which is the only push that publishes an image (tag = full commit SHA, plus an `image-digest` artifact). The homelab deploys it on its own within ~1 min — see **Deploy** below. `.github/workflows/ci.yml` runs `test` (`./mvnw -B verify`, Testcontainers) → `build` (Docker image, linux/amd64) → `report` on every PR and push to `dev`/`main`; only a push to `main` pushes the image to GHCR (`latest` + `sha-<commit>`). Third-party actions are pinned by commit SHA and kept current by Dependabot (`.github/dependabot.yml`, targets `dev`).
 - Commit messages follow Conventional Commits (`feat:`, `fix:`, `chore:`...) — the `commit-msg` skill generates and commits directly.
-- Known gaps against `.claude/rules/standards.md`'s mandatory tooling: no automated lint/format, no pre-commit hook, no semantic-release/automatic versioning, and CI (`docker-publish.yml`) doesn't gate on lint/tests — none of that tooling is set up in this repo yet.
+- Known gaps against `.claude/rules/standards.md`'s mandatory tooling: no automated lint/format (no Spotless/Checkstyle, so CI has no quality stage), no pre-commit hook, no semantic-release/automatic versioning. CI does gate on tests (`ci.yml`).
+
+## Deploy
+
+Production runs on an x86_64 homelab (LAN only, Traefik at `http://aque.internal`) from a checkout of
+this repo. `deploy/` holds the production compose (Postgres + backend + web) and the `aque-deployer`
+container, which polls each repo's `main` every 60 s, downloads the `image-digest` artifact of the
+CI run and deploys by `<sha>@<digest>`, with a `pg_dump` before every backend deploy and automatic
+rollback on a failed healthcheck. Runbook (logs, manual rollback, DB restore, bootstrap):
+`deploy/README.md`. Consequences for code changes:
+- Migrations must stay compatible with the previous backend version (rollback swaps only the image) —
+  see `.claude/rules/migrations.md`
+- Changes under `deploy/deployer/*.py|*.sh` reach production with the next backend release; changes
+  to `deploy/deployer/Dockerfile` or the `aque-deployer` service need a manual
+  `docker compose up -d --build aque-deployer` on the homelab
 
 ## Common flows
 

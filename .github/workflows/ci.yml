@@ -1,0 +1,175 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main, dev]
+
+# Padrão mínimo; cada job declara só o que precisa a mais.
+permissions:
+  contents: read
+
+# Em PR, um push novo cancela o run anterior. Em push (dev/main) nada é cancelado,
+# para não interromper uma publicação de imagem no meio.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Estágios: test → build → report. Sem job de qualidade separado: não há linter
+# configurado, e a compilação já acontece no `mvn verify`.
+# Sem job de deploy: o homelab não é alcançável pelo GitHub (deploy por pull, fase 2).
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # Actions de terceiros pinadas por SHA de commit (tags são mutáveis); o
+      # Dependabot (github-actions) mantém o SHA e o comentário de versão em dia.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      # Os testes de integração sobem o Postgres via Testcontainers, usando o Docker do runner.
+      - name: Testes
+        run: ./mvnw -B verify
+      - name: Guardar relatórios dos testes
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-backend
+          path: target/surefire-reports/*.xml
+          retention-days: 7
+          if-no-files-found: warn
+
+  build:
+    needs: [test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write # push da imagem no GHCR (só em push na main)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Login no GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Metadados da imagem
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/brininhobru/aque-backend
+          # Só a tag do SHA completo: o homelab implanta por SHA@digest e o rollback reusa a imagem.
+          tags: |
+            type=sha,format=long,prefix=
+      # Toda execução valida que a imagem de produção constrói; só o push na main publica.
+      # Só amd64: a produção é o homelab x86 (o Raspberry Pi foi aposentado).
+      - name: Build da imagem Docker
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      # O digest publicado vira o artefato `image-digest`: o homelab (deploy por pull) só implanta
+      # uma imagem cujo digest veio de um run de push na main, nunca só pelo tag.
+      - name: Gravar digest da imagem
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          if [[ ! "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "Digest inválido na saída do build: '$DIGEST'" >&2
+            exit 1
+          fi
+          echo "$DIGEST" > image-digest.txt
+      - name: Artefato image-digest
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-digest
+          path: image-digest.txt
+          retention-days: 30
+          if-no-files-found: error
+          # Re-run do job: o artefato do mesmo nome já existe no run.
+          overwrite: true
+
+  # Roda sempre: consolida o resultado dos estágios num job summary, num comentário
+  # fixo no PR e num check com os testes, e falha se algum estágio falhou.
+  report:
+    needs: [test, build]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      checks: write # check com o resultado dos testes (junit)
+      pull-requests: write # comentário fixo do relatório
+    steps:
+      - name: Baixar resultados dos testes
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: test-results-backend
+          path: artifacts
+      # PRs do Dependabot e de forks recebem token só de leitura: check e comentário
+      # falhariam e reprovariam o relatório, por isso não bloqueiam (continue-on-error).
+      - name: Publicar testes como check
+        if: ${{ hashFiles('artifacts/*.xml') != '' }}
+        continue-on-error: true
+        uses: mikepenz/action-junit-report@a16be3a69023e9bd7e748ede768b3282ea7b30ce # v6.7.1
+        with:
+          report_paths: artifacts/*.xml
+          check_name: Testes (junit)
+          comment: false
+      - name: Montar relatório
+        env:
+          TEST: ${{ needs.test.result }}
+          BUILD: ${{ needs.build.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          # Em PR, mostra a branch e o commit do PR, não o ref/commit de merge sintético
+          REF: ${{ github.head_ref || github.ref_name }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          icone() { case "$1" in success) echo "✅";; skipped) echo "⏭️";; cancelled) echo "⚪";; *) echo "❌";; esac; }
+          {
+            echo "## Relatório do CI — aque-backend"
+            echo
+            echo "Commit \`${SHA::7}\` · \`${REF}\`"
+            echo
+            echo "| Estágio | Resultado |"
+            echo "|---|---|"
+            echo "| Testes (mvn verify) | $(icone "$TEST") $TEST |"
+            echo "| Build (imagem Docker) | $(icone "$BUILD") $BUILD |"
+            echo
+            echo "[Detalhes do run]($RUN_URL)"
+          } > relatorio.md
+          cat relatorio.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Comentário fixo no PR
+        if: ${{ github.event_name == 'pull_request' }}
+        continue-on-error: true
+        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
+        with:
+          header: ci-report
+          path: relatorio.md
+      - name: Falhar se algum estágio falhou
+        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: |
+          echo "::error::Algum estágio do pipeline falhou ou foi cancelado — ver a tabela do relatório."
+          exit 1
