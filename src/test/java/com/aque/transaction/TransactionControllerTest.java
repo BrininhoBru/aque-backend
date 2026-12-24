@@ -4,6 +4,7 @@ import com.aque.BaseIntegrationTest;
 import com.aque.category.Category;
 import com.aque.category.CategoryRepository;
 import com.aque.category.CategoryType;
+import com.aque.recurring.RecurringGenerationRepository;
 import com.aque.recurring.RecurringTransactionRepository;
 import com.aque.transaction.dto.request.PaymentUpdateRequest;
 import com.aque.transaction.dto.request.TransactionRequest;
@@ -36,9 +37,15 @@ class TransactionControllerTest extends BaseIntegrationTest {
     @Autowired
     private RecurringTransactionRepository recurringRepository;
 
+
+    @Autowired
+
+    private RecurringGenerationRepository recurringGenerationRepository;
+
     @BeforeEach
     void setup() {
         transactionRepository.deleteAll();
+        recurringGenerationRepository.deleteAll();
         recurringRepository.deleteAll();
         categoryRepository.deleteAll();
 

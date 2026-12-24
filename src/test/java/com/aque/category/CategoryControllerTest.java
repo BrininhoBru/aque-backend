@@ -2,6 +2,7 @@ package com.aque.category;
 
 import com.aque.BaseIntegrationTest;
 import com.aque.category.dto.request.CategoryRequest;
+import com.aque.recurring.RecurringGenerationRepository;
 import com.aque.recurring.RecurringTransactionRepository;
 import com.aque.transaction.TransactionRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,6 +30,11 @@ class CategoryControllerTest extends BaseIntegrationTest {
     @Autowired
     private RecurringTransactionRepository recurringRepository;
 
+
+    @Autowired
+
+    private RecurringGenerationRepository recurringGenerationRepository;
+
     private Category predefined;
     private Category custom;
 
@@ -38,6 +44,7 @@ class CategoryControllerTest extends BaseIntegrationTest {
         // limpar antes, senão o deleteAll() de uma categoria deixada por outra
         // classe de teste (ex.: RecurringTransactionControllerTest) quebra aqui
         transactionRepository.deleteAll();
+        recurringGenerationRepository.deleteAll();
         recurringRepository.deleteAll();
         categoryRepository.deleteAll();
 
