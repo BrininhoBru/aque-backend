@@ -1,0 +1,108 @@
+# Produção do aque no homelab (deploy por pull — ver deploy/README.md).
+# Rodado a partir de um checkout do aque-backend: `cd <checkout>/deploy && docker compose up -d`.
+# As versões em uso ficam em BACKEND_REF/WEB_REF no .env (`<sha>@sha256:<digest>`), mantidas pelo
+# deployer/deploy.sh — comandos `docker compose` manuais continuam funcionando sem parâmetro extra.
+
+# Mesmo nome do projeto antigo (~/projects/aque-deploy): mantém o volume aque-deploy_aque_db_data.
+name: aque-deploy
+
+services:
+  aque-db:
+    image: postgres:18-alpine
+    container_name: aque-db
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - aque_db_data:/var/lib/postgresql
+    networks:
+      - aque-internal
+    labels:
+      - "dashboard.hide=true"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aque_user"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  aque-backend:
+    image: ghcr.io/brininhobru/aque-backend:${BACKEND_REF:?defina BACKEND_REF no .env}
+    container_name: aque-backend
+    restart: unless-stopped
+    environment:
+      - SPRING_PROFILES_ACTIVE=prod
+      - DB_HOST=aque-db
+      - DB_PORT=5432
+    env_file: .env
+    depends_on:
+      aque-db:
+        condition: service_healthy
+    networks:
+      - proxy
+      - aque-internal
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.aque-backend.rule=Host(`aque.internal`) && PathPrefix(`/api`)"
+      - "traefik.http.routers.aque-backend.priority=10"
+      - "traefik.http.services.aque-backend.loadbalancer.server.port=8080"
+      - "traefik.docker.network=proxy"
+      - "dashboard.hide=true"
+    healthcheck:
+      # Endpoint público e leve (com.aque.health.HealthController); o deploy espera por ele.
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+  aque-web:
+    image: ghcr.io/brininhobru/aque-web:${WEB_REF:?defina WEB_REF no .env}
+    container_name: aque-web
+    restart: unless-stopped
+    networks:
+      - proxy
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.aque-web.rule=Host(`aque.internal`)"
+      - "traefik.http.routers.aque-web.priority=1"
+      - "traefik.http.services.aque-web.loadbalancer.server.port=80"
+      - "dashboard.name=Aque"
+      - "dashboard.url=http://aque.internal"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+  # Implanta sozinho a imagem que o CI da main publicou (deployer/pull_deploy.py, a cada 60 s).
+  aque-deployer:
+    build: ./deployer
+    container_name: aque-deployer
+    restart: unless-stopped
+    init: true
+    # Dono do checkout (para git e arquivos de estado) + grupo do docker (para o socket).
+    user: "${DEPLOYER_UID:-1000}:${DOCKER_GID:?defina DOCKER_GID no .env (getent group docker)}"
+    # O checkout é montado no MESMO caminho do host: o `docker compose` rodado aqui dentro resolve
+    # o projeto (build context, .env) com os caminhos que o daemon do host enxerga.
+    working_dir: ${AQUE_REPO_DIR:?defina AQUE_REPO_DIR no .env (caminho absoluto do checkout)}/deploy
+    environment:
+      - AQUE_REPO_DIR=${AQUE_REPO_DIR}
+      - HOME=/tmp
+      - PYTHONUNBUFFERED=1
+      - PYTHONDONTWRITEBYTECODE=1
+    # Só o token de leitura do GitHub: arquivo separado para não chegar ao backend pelo .env.
+    env_file: deployer.env
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ..:${AQUE_REPO_DIR}
+    network_mode: bridge
+    labels:
+      - "dashboard.hide=true"
+
+networks:
+  proxy:
+    external: true
+  aque-internal:
+
+volumes:
+  aque_db_data:
