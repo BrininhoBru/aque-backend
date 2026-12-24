@@ -38,6 +38,14 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    # Troca de Java é decisão nossa (só LTS, junto com java.version no pom.xml e o CI):
+    # a tag do maven carrega a versão do Java (3.9-eclipse-temurin-25) e o Dependabot propõe
+    # Java fora do LTS (ex.: temurin 27, que quebrou o build). Majors do temurin também ficam
+    # de fora. Atualizar à mão quando sair o próximo LTS.
+    ignore:
+      - dependency-name: maven
+      - dependency-name: eclipse-temurin
+        update-types: ['version-update:semver-major']
 
   # Imagem base do deployer do homelab (deploy/deployer/Dockerfile), pinada por digest.
   - package-ecosystem: docker
