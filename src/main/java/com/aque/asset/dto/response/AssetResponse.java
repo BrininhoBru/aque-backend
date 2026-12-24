@@ -1,10 +1,12 @@
 package com.aque.asset.dto.response;
 
 import com.aque.asset.Asset;
+import com.aque.asset.AssetSource;
 import com.aque.asset.AssetType;
 import com.aque.person.dto.response.PersonResponse;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.UUID;
 
 public record AssetResponse(
@@ -12,7 +14,12 @@ public record AssetResponse(
         String name,
         AssetType type,
         BigDecimal currentValue,
-        String externalCode,
+        AssetSource source,
+        String institution,
+        String subtype,
+        BigDecimal quantity,
+        LocalDate purchaseDate,
+        LocalDate valueDate,
         PersonResponse person
 ) {
     public static AssetResponse from(Asset asset) {
@@ -21,7 +28,12 @@ public record AssetResponse(
                 asset.getName(),
                 asset.getType(),
                 asset.getCurrentValue(),
-                asset.getExternalCode(),
+                asset.getSource(),
+                asset.getInstitution(),
+                asset.getSubtype(),
+                asset.getQuantity(),
+                asset.getPurchaseDate(),
+                asset.getValueDate(),
                 asset.getPerson() != null ? PersonResponse.from(asset.getPerson()) : null
         );
     }

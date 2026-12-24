@@ -27,7 +27,7 @@ match the indentation and style of neighboring files.
 
 ### Package-by-feature layout
 
-`src/main/java/com/aque/<domain>/` — each domain (`auth`, `user`, `transaction`, `category`, `person`, `recurring`, `split`, `dashboard`) follows the same shape:
+`src/main/java/com/aque/<domain>/` — each domain (`auth`, `user`, `transaction`, `category`, `person`, `recurring`, `split`, `dashboard`, `asset`) follows the same shape:
 
 ```
 <domain>/
@@ -59,6 +59,21 @@ Swagger UI at `/api/swagger-ui.html`, OpenAPI JSON at `/api/v3/api-docs` (spring
 
 ### CORS
 Explicit `CorsConfigurationSource` in `SecurityConfig`, allowed origins from `app.cors.allowed-origins` (env `CORS_ALLOWED_ORIGINS`, empty by default). **Required in local dev**: `aque-web`'s dev proxy uses `changeOrigin: true`, so the backend sees a `Host` header that doesn't match the browser's `Origin` header — Spring treats this as a real cross-origin request even though it's same-origin from the browser's point of view. Without `CORS_ALLOWED_ORIGINS=http://localhost:4200` (or whatever port the dev server uses) in `.env`, every request from `aque-web` — including `/auth/login` — is rejected with `403` before it reaches any controller. In production this stays empty, since Nginx proxies same-origin with no `changeOrigin` rewrite.
+
+### Pluggy (first external integration)
+
+Bank assets come from a read-only sync with [Pluggy](https://pluggy.ai) (Open Finance, personal
+access via Pluggy Passport), in `pluggy/`: `PluggyClient` (Spring `RestClient`, 30s timeout,
+apiKey cached 100 min), `PluggyAssetMapper` (pure mapping + ignore rules), `PluggySyncService`
+(per-connection atomic replace of `source=PLUGGY` assets in its own transaction; a failing
+connection keeps its previous assets) and `PluggySyncJob` (daily 07:00 America/Sao_Paulo,
+`@Lazy(false)` because prod uses lazy init). Manual endpoint `POST /assets/sync`, connection
+state at `GET /assets/connections`. Config via `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET`,
+`PLUGGY_ITEM_IDS` (`Institution=<itemId>[:Person]`, comma-separated) — see `.env.example`.
+**Runs fine without credentials**: the job just logs and `POST /assets/sync` returns 409; tests
+mock `PluggyClient` (`@MockitoBean`) and never call the real API. Assets with `source=PLUGGY`
+can't be edited/deleted (409); manual assets are never touched by the sync. Never log monetary
+values, asset names, itemIds, apiKey or secret. Details in `.claude/docs/INTEGRATIONS.md`.
 
 ## Reference docs
 
