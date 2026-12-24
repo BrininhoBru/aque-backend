@@ -1,0 +1,6 @@
+# Segredos e estado do homelab: nunca versionados.
+.env
+deployer.env
+state/
+backups/
+__pycache__/
