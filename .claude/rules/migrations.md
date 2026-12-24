@@ -15,3 +15,8 @@ paths:
   retroativamente — uma correção vira uma nova migration
 - Mudança de schema que afeta dado existente (rename, drop, not-null novo) inclui o
   `UPDATE`/backfill necessário no mesmo arquivo ou em uma migration anterior na mesma PR
+- **Sempre compatível com a versão anterior do backend (expand/contract)**: o deploy por pull faz
+  rollback trocando só a imagem, sem desfazer o schema (ver `deploy/README.md`). Coluna/tabela nova
+  é segura; rename, drop ou not-null sem default vira duas releases — primeiro a versão que para de
+  depender do antigo, depois a migration que o remove. Se uma destrutiva escapar, o caminho é o
+  restore manual do `pg_dump` pré-deploy

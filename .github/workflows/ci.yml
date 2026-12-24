@@ -70,12 +70,13 @@ jobs:
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ghcr.io/brininhobru/aque-backend
+          # Só a tag do SHA completo: o homelab implanta por SHA@digest e o rollback reusa a imagem.
           tags: |
-            type=raw,value=latest
-            type=sha,prefix=sha-
+            type=sha,format=long,prefix=
       # Toda execução valida que a imagem de produção constrói; só o push na main publica.
       # Só amd64: a produção é o homelab x86 (o Raspberry Pi foi aposentado).
       - name: Build da imagem Docker
+        id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -85,6 +86,28 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      # O digest publicado vira o artefato `image-digest`: o homelab (deploy por pull) só implanta
+      # uma imagem cujo digest veio de um run de push na main, nunca só pelo tag.
+      - name: Gravar digest da imagem
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          if [[ ! "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "Digest inválido na saída do build: '$DIGEST'" >&2
+            exit 1
+          fi
+          echo "$DIGEST" > image-digest.txt
+      - name: Artefato image-digest
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-digest
+          path: image-digest.txt
+          retention-days: 30
+          if-no-files-found: error
+          # Re-run do job: o artefato do mesmo nome já existe no run.
+          overwrite: true
 
   # Roda sempre: consolida o resultado dos estágios num job summary, num comentário
   # fixo no PR e num check com os testes, e falha se algum estágio falhou.

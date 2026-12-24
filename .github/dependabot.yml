@@ -38,3 +38,12 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+
+  # Imagem base do deployer do homelab (deploy/deployer/Dockerfile), pinada por digest.
+  - package-ecosystem: docker
+    directory: /deploy/deployer
+    target-branch: dev
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
