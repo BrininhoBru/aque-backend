@@ -26,6 +26,18 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID>,
                            @Param("type") CategoryType type);
 
     @Query("""
+            SELECT COALESCE(SUM(t.amountExpected), 0)
+            FROM Transaction t
+            WHERE t.referenceMonth = :month
+              AND t.referenceYear = :year
+              AND t.type = :type
+              AND t.status = com.aque.transaction.TransactionStatus.PENDENTE
+            """)
+    BigDecimal sumPending(@Param("month") int month,
+                          @Param("year") int year,
+                          @Param("type") CategoryType type);
+
+    @Query("""
             SELECT COALESCE(SUM(t.amountPaid), 0)
             FROM Transaction t
             WHERE t.referenceMonth = :month

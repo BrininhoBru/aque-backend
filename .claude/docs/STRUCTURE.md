@@ -16,6 +16,8 @@ aque-backend/
 │   │   │   ├── dashboard/                    # Aggregated summary endpoints (read-only)
 │   │   │   │   └── dto/response/
 │   │   │   ├── exception/                    # BusinessException, GlobalExceptionHandler
+│   │   │   ├── goal/                         # Savings boxes (caixinhas): target, date, priority order
+│   │   │   │   └── dto/{request,response}/
 │   │   │   ├── health/                       # Health check endpoint
 │   │   │   ├── person/                       # People sharing transactions/splits
 │   │   │   │   └── dto/{request,response}/
