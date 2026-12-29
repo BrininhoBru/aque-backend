@@ -76,9 +76,11 @@ public final class PluggyAssetMapper {
 
     private static Asset fromInvestment(PluggyInvestment investment, PluggyConnectionConfig connection, Person person) {
         Asset asset = pluggyAsset(connection, person);
+        asset.setExternalId(investment.id());
         asset.setName(investment.name());
         asset.setType(assetType(investment.type(), investment.subtype()));
         asset.setCurrentValue(money(investment.balance()));
+        asset.setOriginalValue(investment.amountOriginal() == null ? null : money(investment.amountOriginal()));
         asset.setSubtype(investment.subtype());
         asset.setQuantity(investment.quantity());
         asset.setPurchaseDate(datePart(investment.purchaseDate()));
@@ -89,6 +91,7 @@ public final class PluggyAssetMapper {
     private static Asset fromAccount(PluggyAccount account, String name, PluggyConnectionConfig connection,
                                      Person person, LocalDate syncDate) {
         Asset asset = pluggyAsset(connection, person);
+        asset.setExternalId(account.id());
         asset.setName(name);
         asset.setType(AssetType.CONTA);
         asset.setCurrentValue(money(account.balance()));

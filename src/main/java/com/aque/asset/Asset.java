@@ -35,13 +35,21 @@ public class Asset {
     @Column(nullable = false)
     private AssetSource source;
 
-    // institution, pluggyItemId, subtype, quantity, purchaseDate e valueDate só existem em
-    // ativo vindo da Pluggy; nulos em ativo MANUAL
+    // institution, pluggyItemId, externalId, originalValue, subtype, quantity, purchaseDate e
+    // valueDate só existem em ativo vindo da Pluggy; nulos em ativo MANUAL
     @Column(name = "institution")
     private String institution;
 
     @Column(name = "pluggy_item_id")
     private String pluggyItemId;
+
+    // id da Pluggy (investimento ou conta): estável entre sincronizações, ao contrário do id do ativo
+    @Column(name = "external_id")
+    private String externalId;
+
+    // valor aplicado; a Pluggy só informa em renda fixa
+    @Column(name = "original_value")
+    private BigDecimal originalValue;
 
     @Column(name = "subtype")
     private String subtype;
