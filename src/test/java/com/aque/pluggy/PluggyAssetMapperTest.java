@@ -65,7 +65,7 @@ class PluggyAssetMapperTest {
     void map_investimentoValido_preencheCamposDaConexaoEDaPluggy() {
         PluggyInvestment investment = new PluggyInvestment("inv-1", "CDB FICTICIO", null, "FIXED_INCOME", "CDB",
                 new BigDecimal("1234.567"), new BigDecimal("2.5"), "ACTIVE",
-                "2026-03-30T00:00:00.000Z", "2025-01-15T00:00:00.000Z");
+                "2026-03-30T00:00:00.000Z", "2025-01-15T00:00:00.000Z", new BigDecimal("1000.005"));
 
         Asset asset = mapInvestments(investment).assets().getFirst();
 
@@ -78,8 +78,17 @@ class PluggyAssetMapperTest {
         assertThat(asset.getPurchaseDate()).isEqualTo(LocalDate.of(2025, 1, 15));
         assertThat(asset.getInstitution()).isEqualTo("Banco Ficticio");
         assertThat(asset.getPluggyItemId()).isEqualTo(ITEM_ID);
+        assertThat(asset.getExternalId()).isEqualTo("inv-1");
+        assertThat(asset.getOriginalValue()).isEqualTo(new BigDecimal("1000.01"));
         assertThat(asset.getPerson()).isSameAs(person);
         assertThat(asset.getSource()).isEqualTo(AssetSource.PLUGGY);
+    }
+
+    @Test
+    void map_investimentoSemAmountOriginal_deixaValorOriginalNulo() {
+        Asset asset = mapInvestments(investment("ACTIVE", "10.00", SYNC_DATE)).assets().getFirst();
+
+        assertThat(asset.getOriginalValue()).isNull();
     }
 
     @Test
@@ -98,7 +107,7 @@ class PluggyAssetMapperTest {
     @Test
     void map_dataMalformada_importaSemDataDeValor() {
         PluggyInvestment investment = new PluggyInvestment("inv-1", "CDB FICTICIO", null, "FIXED_INCOME", "CDB",
-                BigDecimal.TEN, null, "ACTIVE", "01/12/2026", "15/01/2025");
+                BigDecimal.TEN, null, "ACTIVE", "01/12/2026", "15/01/2025", null);
 
         PluggyMappingResult result = mapInvestments(investment);
 
@@ -158,18 +167,19 @@ class PluggyAssetMapperTest {
     }
 
     @Test
-    void map_doisLotesDoMesmoCode_viramDoisAtivos() {
+    void map_doisLotesDoMesmoCode_viramDoisAtivosComIdsProprios() {
         PluggyInvestment lote1 = new PluggyInvestment("inv-1", "FII FICTICIO", "FICT11", "EQUITY", "REAL_ESTATE_FUND",
-                new BigDecimal("100.00"), BigDecimal.ONE, "ACTIVE", "2026-03-30T00:00:00.000Z", null);
+                new BigDecimal("100.00"), BigDecimal.ONE, "ACTIVE", "2026-03-30T00:00:00.000Z", null, null);
         PluggyInvestment lote2 = new PluggyInvestment("inv-2", "FII FICTICIO", "FICT11", "EQUITY", "REAL_ESTATE_FUND",
-                new BigDecimal("200.00"), BigDecimal.TWO, "ACTIVE", "2026-03-30T00:00:00.000Z", null);
+                new BigDecimal("200.00"), BigDecimal.TWO, "ACTIVE", "2026-03-30T00:00:00.000Z", null, null);
 
-        assertThat(mapInvestments(lote1, lote2).assets()).hasSize(2);
+        assertThat(mapInvestments(lote1, lote2).assets()).extracting(Asset::getExternalId)
+                .containsExactly("inv-1", "inv-2");
     }
 
     @Test
     void map_contaCredit_ignoraComoCreditAccount() {
-        PluggyMappingResult result = mapAccounts(new PluggyAccount("CREDIT", "CREDIT_CARD", "Cartao ficticio", new BigDecimal("-50.00")));
+        PluggyMappingResult result = mapAccounts(new PluggyAccount("acc-2", "CREDIT", "CREDIT_CARD", "Cartao ficticio", new BigDecimal("-50.00")));
 
         assertThat(result.assets()).isEmpty();
         assertThat(result.ignored()).containsExactly(
@@ -178,7 +188,7 @@ class PluggyAssetMapperTest {
 
     @Test
     void map_contaCorrenteComSaldo_viraContaComNomeDaInstituicao() {
-        Asset asset = mapAccounts(new PluggyAccount("BANK", "CHECKING_ACCOUNT", "Conta ficticia", new BigDecimal("80.919")))
+        Asset asset = mapAccounts(new PluggyAccount("acc-1", "BANK", "CHECKING_ACCOUNT", "Conta ficticia", new BigDecimal("80.919")))
                 .assets().getFirst();
 
         assertThat(asset.getType()).isEqualTo(AssetType.CONTA);
@@ -186,6 +196,8 @@ class PluggyAssetMapperTest {
         assertThat(asset.getCurrentValue()).isEqualByComparingTo("80.92");
         assertThat(asset.getValueDate()).isEqualTo(SYNC_DATE);
         assertThat(asset.getSubtype()).isEqualTo("CHECKING_ACCOUNT");
+        assertThat(asset.getExternalId()).isEqualTo("acc-1");
+        assertThat(asset.getOriginalValue()).isNull();
         assertThat(asset.getQuantity()).isNull();
         assertThat(asset.getPurchaseDate()).isNull();
         assertThat(asset.getSource()).isEqualTo(AssetSource.PLUGGY);
@@ -195,7 +207,7 @@ class PluggyAssetMapperTest {
 
     @Test
     void map_poupancaComSaldo_viraContaComNomePoupanca() {
-        Asset asset = mapAccounts(new PluggyAccount("BANK", "SAVINGS_ACCOUNT", "Poupanca ficticia", BigDecimal.TEN))
+        Asset asset = mapAccounts(new PluggyAccount("acc-1", "BANK", "SAVINGS_ACCOUNT", "Poupanca ficticia", BigDecimal.TEN))
                 .assets().getFirst();
 
         assertThat(asset.getName()).isEqualTo("Poupança Banco Ficticio");
@@ -203,7 +215,7 @@ class PluggyAssetMapperTest {
 
     @Test
     void map_poupancaZerada_ignoraComoZeroBalance() {
-        PluggyMappingResult result = mapAccounts(new PluggyAccount("BANK", "SAVINGS_ACCOUNT", "Poupanca ficticia", BigDecimal.ZERO));
+        PluggyMappingResult result = mapAccounts(new PluggyAccount("acc-1", "BANK", "SAVINGS_ACCOUNT", "Poupanca ficticia", BigDecimal.ZERO));
 
         assertThat(result.assets()).isEmpty();
         assertThat(result.ignored()).containsExactly(
@@ -212,7 +224,7 @@ class PluggyAssetMapperTest {
 
     private AssetType typeOf(String type, String subtype) {
         PluggyInvestment investment = new PluggyInvestment("inv-1", "ATIVO FICTICIO", null, type, subtype,
-                BigDecimal.TEN, null, "ACTIVE", SYNC_DATE + "T00:00:00.000Z", null);
+                BigDecimal.TEN, null, "ACTIVE", SYNC_DATE + "T00:00:00.000Z", null, null);
         return mapInvestments(investment).assets().getFirst().getType();
     }
 
@@ -224,7 +236,7 @@ class PluggyAssetMapperTest {
 
     private PluggyInvestment investment(String status, String balance, LocalDate date) {
         return new PluggyInvestment("inv-1", "CDB FICTICIO", null, "FIXED_INCOME", "CDB",
-                balance == null ? null : new BigDecimal(balance), null, status, date + "T00:00:00.000Z", null);
+                balance == null ? null : new BigDecimal(balance), null, status, date + "T00:00:00.000Z", null, null);
     }
 
     private PluggyMappingResult mapInvestments(PluggyInvestment... investments) {

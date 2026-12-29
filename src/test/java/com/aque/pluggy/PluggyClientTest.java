@@ -116,6 +116,21 @@ class PluggyClientTest {
     }
 
     @Test
+    void fetch_respostaDaPluggy_leIdEValorOriginal() {
+        expectAuth(ExpectedCount.once());
+        server.expect(requestTo(BASE_URL + "/investments?itemId=" + ITEM_ID + "&page=1&pageSize=500"))
+                .andRespond(withSuccess(page(1, "[{\"id\":\"inv-1\",\"balance\":10.5,\"amountOriginal\":10}]"),
+                        MediaType.APPLICATION_JSON));
+        server.expect(requestTo(BASE_URL + "/accounts?itemId=" + ITEM_ID + "&page=1&pageSize=500"))
+                .andRespond(withSuccess(page(1, "[{\"id\":\"acc-1\",\"type\":\"BANK\",\"balance\":20}]"),
+                        MediaType.APPLICATION_JSON));
+
+        assertThat(client.fetchInvestments(ITEM_ID).getFirst().amountOriginal()).isEqualByComparingTo("10");
+        assertThat(client.fetchAccounts(ITEM_ID).getFirst().id()).isEqualTo("acc-1");
+        server.verify();
+    }
+
+    @Test
     void fetchAccounts_erro4xxComCode_lancaPluggyExceptionComOCode() {
         expectAuth(ExpectedCount.once());
         server.expect(requestTo(BASE_URL + "/accounts?itemId=" + ITEM_ID + "&page=1&pageSize=500"))

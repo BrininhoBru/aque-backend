@@ -68,7 +68,7 @@ class PluggySyncServiceUnitTest {
                 .thenThrow(new DataAccessResourceFailureException("banco fora do ar"));
         when(pluggyClient.fetchInvestments(ITEM_BETA)).thenReturn(List.of(new PluggyInvestment(
                 "inv-1", "CDB FICTICIO", null, "FIXED_INCOME", "CDB", new BigDecimal("50.00"), null,
-                "ACTIVE", "2026-03-30T00:00:00.000Z", null)));
+                "ACTIVE", "2026-03-30T00:00:00.000Z", null, null)));
         when(pluggyClient.fetchAccounts(ITEM_BETA)).thenReturn(List.of());
 
         AssetSyncResponse response = service.sync();
