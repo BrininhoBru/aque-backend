@@ -78,7 +78,7 @@ Funciona com qualquer banco e também sem a Pluggy, usando ativos cadastrados à
 
 - Domínio novo `goal` no backend, no mesmo formato dos demais. Na interface o termo é **caixinha**; no
   código, `Goal`.
-- `goals`: nome, valor alvo (opcional), data alvo (opcional), posição e data de conclusão (nula = ativa).
+- `goals`: nome, valor alvo (opcional), data alvo (opcional), posição e data e hora de conclusão (nula = ativa); a API expõe só a data.
 - `assets` ganha o identificador da Pluggy (investimento ou conta) e o valor original aplicado. Ambos
   nulos em ativo manual; nenhum dos dois é exposto na API.
 - A ligação fica numa tabela própria, sem FK para `assets`, porque a sincronização apaga e recria essas
@@ -217,3 +217,6 @@ Todas as rotas exigem JWT. Valores monetários são números JSON; datas, `YYYY-
 - A Pluggy pode levar alguns dias para refletir o app do banco.
 - "Já guardado" é uma estimativa: não enxerga resgates feitos no mês nem ativos manuais, que não têm data de compra.
 - O backend precisa ser publicado antes do web. Os campos novos não quebram o web atual.
+- Concluir, excluir ou dispensar um investimento comprado no mês aumenta o livre para guardar, por
+  decisão: ele deixa de contar como já guardado.
+- Em caixinhas concluídas, `savedAmount`, `remainingAmount` e `monthlyAmount` não têm significado.

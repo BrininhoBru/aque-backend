@@ -402,6 +402,53 @@ Cria ou substitui a regra do mês. A soma dos percentuais deve ser exatamente 10
 
 ---
 
+### Metas (caixinhas)
+
+#### `GET /goals`
+
+Lista as caixinhas: as ativas na ordem de prioridade e depois as concluídas, da mais recente para a mais antiga.
+
+#### `POST /goals` / `PUT /goals/{id}`
+
+Cria (no fim da ordem) ou edita uma caixinha. `targetAmount` e `targetDate` são opcionais. Editar uma caixinha concluída retorna `409`.
+
+**Request Body**
+```json
+{ "name": "Pintar a casa", "targetAmount": 4000.00, "targetDate": "2027-06-30" }
+```
+
+#### `DELETE /goals/{id}`
+
+Exclui a caixinha; os ativos ligados voltam a ficar pendentes.
+
+#### `PUT /goals/order`
+
+Salva a ordem de prioridade. A lista deve trazer exatamente as caixinhas ativas.
+
+**Request Body**
+```json
+{ "goalIds": ["uuid", "uuid"] }
+```
+
+#### `POST /goals/{id}/complete`
+
+Conclui a caixinha e libera os ativos ligados.
+
+#### `GET /goals/availability`
+
+Quanto está livre para guardar no mês corrente.
+
+#### `PUT /assets/goal`
+
+Liga ativos a uma caixinha; com `goalId` nulo, marca que não são de nenhuma.
+
+**Request Body**
+```json
+{ "assetIds": ["uuid"], "goalId": "uuid" }
+```
+
+---
+
 ### Dashboard
 
 #### `GET /dashboard/summary/{year}/{month}`

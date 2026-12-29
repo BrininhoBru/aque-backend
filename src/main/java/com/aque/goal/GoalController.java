@@ -111,7 +111,7 @@ public class GoalController {
 
     @Operation(
             summary = "Excluir caixinha",
-            description = "Exclui uma caixinha",
+            description = "Exclui uma caixinha. Os ativos ligados a ela voltam a ficar pendentes.",
             responses = {
                     @ApiResponse(responseCode = "204", description = "Caixinha excluída com sucesso"),
                     @ApiResponse(responseCode = "404", description = "Caixinha não encontrada",
