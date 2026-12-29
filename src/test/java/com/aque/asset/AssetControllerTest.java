@@ -89,7 +89,9 @@ class AssetControllerTest extends BaseIntegrationTest {
                         .content(body))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.name").value("BTCI11"))
-                .andExpect(jsonPath("$.person").doesNotExist());
+                .andExpect(jsonPath("$.person").doesNotExist())
+                .andExpect(jsonPath("$.goalStatus").value("PENDING"))
+                .andExpect(jsonPath("$.goalId").value((Object) null));
     }
 
     @Test
@@ -232,7 +234,7 @@ class AssetControllerTest extends BaseIntegrationTest {
                 .readTree(result.getResponse().getContentAsString()).get(0).propertyNames();
         assertThat(fields).containsExactlyInAnyOrder(
                 "id", "name", "type", "currentValue", "source", "institution", "subtype",
-                "quantity", "purchaseDate", "valueDate", "person");
+                "quantity", "purchaseDate", "valueDate", "person", "goalStatus", "goalId");
     }
 
     @Test

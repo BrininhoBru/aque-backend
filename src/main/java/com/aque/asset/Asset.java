@@ -66,4 +66,9 @@ public class Asset {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "person_id")
     private Person person;
+
+    // key of the goal link: the Pluggy id survives syncs, the row id doesn't
+    public String linkKey() {
+        return externalId != null ? externalId : id.toString();
+    }
 }

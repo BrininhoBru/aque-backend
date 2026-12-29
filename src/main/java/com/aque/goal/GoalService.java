@@ -1,5 +1,7 @@
 package com.aque.goal;
 
+import com.aque.asset.Asset;
+import com.aque.asset.AssetRepository;
 import com.aque.exception.BusinessException;
 import com.aque.goal.dto.request.GoalOrderRequest;
 import com.aque.goal.dto.request.GoalRequest;
@@ -25,10 +27,13 @@ public class GoalService {
 
     private final GoalRepository goalRepository;
     private final Clock clock;
+    private final GoalLinkRepository goalLinkRepository;
+    private final AssetRepository assetRepository;
 
     public List<GoalResponse> findAll() {
+        Map<UUID, BigDecimal> saved = savedByGoal();
         return goalRepository.findAllByOrderByPosition().stream()
-                .map(this::toResponse)
+                .map(goal -> toResponse(goal, saved))
                 .toList();
     }
 
@@ -69,12 +74,23 @@ public class GoalService {
         goal.setName(request.name());
         goal.setTargetAmount(request.targetAmount());
         goal.setTargetDate(request.targetDate());
-        return toResponse(goalRepository.save(goal));
+        return toResponse(goalRepository.save(goal), savedByGoal());
     }
 
-    // saved amount stays zero until assets can be linked to a goal
-    private GoalResponse toResponse(Goal goal) {
-        return GoalResponse.from(goal, BigDecimal.ZERO, LocalDate.now(clock));
+    private GoalResponse toResponse(Goal goal, Map<UUID, BigDecimal> saved) {
+        return GoalResponse.from(goal, saved.getOrDefault(goal.getId(), BigDecimal.ZERO), LocalDate.now(clock));
+    }
+
+    // current value of the linked assets; a link whose asset is gone adds nothing
+    private Map<UUID, BigDecimal> savedByGoal() {
+        Map<String, UUID> goalByAssetKey = goalLinkRepository.findByGoalIdIsNotNull().stream()
+                .collect(Collectors.toMap(GoalLink::getAssetKey, GoalLink::getGoalId));
+        return assetRepository.findAll().stream()
+                .filter(asset -> goalByAssetKey.containsKey(asset.linkKey()))
+                .collect(Collectors.toMap(
+                        asset -> goalByAssetKey.get(asset.linkKey()),
+                        Asset::getCurrentValue,
+                        BigDecimal::add));
     }
 
     private Goal findById(UUID id) {

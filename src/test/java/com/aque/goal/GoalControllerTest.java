@@ -1,6 +1,8 @@
 package com.aque.goal;
 
 import com.aque.BaseIntegrationTest;
+import com.aque.asset.AssetRepository;
+import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -19,6 +21,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -32,11 +35,19 @@ class GoalControllerTest extends BaseIntegrationTest {
     @Autowired
     private GoalRepository goalRepository;
 
+    @Autowired
+    private AssetRepository assetRepository;
+
+    @Autowired
+    private GoalLinkRepository goalLinkRepository;
+
     @MockitoBean
     private Clock clock;
 
     @BeforeEach
     void setup() {
+        assetRepository.deleteAll();
+        goalLinkRepository.deleteAll();
         goalRepository.deleteAll();
         // 2026-10-15 em America/Sao_Paulo (ainda dia 16 em UTC)
         when(clock.instant()).thenReturn(Instant.parse("2026-10-16T01:00:00Z"));
@@ -213,8 +224,138 @@ class GoalControllerTest extends BaseIntegrationTest {
                 .toString();
     }
 
+    // Pluggy isn't configured in this class: these cover manual assets on their own
+
+    private String createAsset(String name, String value) throws Exception {
+        String response = send(HttpMethod.POST, "/assets",
+                "{\"name\":\"" + name + "\",\"type\":\"OUTRO\",\"currentValue\":" + value + "}")
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return objectMapper.readTree(response).get("id").asText();
+    }
+
+    private ResultActions link(String goalId, String... assetIds) throws Exception {
+        var body = objectMapper.createObjectNode().put("goalId", goalId);
+        body.set("assetIds", objectMapper.valueToTree(assetIds));
+        return send(HttpMethod.PUT, "/assets/goal", body.toString());
+    }
+
+    // "STATUS goalId" of one asset, as the listing shows it
+    private String goalOf(String assetId) throws Exception {
+        String response = send(HttpMethod.GET, "/assets", "").andReturn().getResponse().getContentAsString();
+        for (JsonNode asset : objectMapper.readTree(response)) {
+            if (asset.get("id").asText().equals(assetId)) {
+                return asset.get("goalStatus").asText() + " " + asset.get("goalId").asText();
+            }
+        }
+        throw new AssertionError("asset not listed");
+    }
+
+    @Test
+    void ligarTrocarEDispensar_variosAtivosDeUmaVez() throws Exception {
+        String reserve = createNamed("Reserva");
+        String ps5 = createNamed("PS5");
+        String a = createAsset("A ficticio", "10");
+        String b = createAsset("B ficticio", "20");
+
+        link(reserve, a, b).andExpect(status().isNoContent());
+        assertThat(goalOf(a)).isEqualTo("LINKED " + reserve);
+        assertThat(goalOf(b)).isEqualTo("LINKED " + reserve);
+
+        link(ps5, a).andExpect(status().isNoContent());
+        assertThat(goalOf(a)).isEqualTo("LINKED " + ps5);
+        assertThat(goalOf(b)).isEqualTo("LINKED " + reserve);
+
+        link(null, a, b).andExpect(status().isNoContent());
+        assertThat(goalOf(a)).isEqualTo("DISMISSED null");
+        assertThat(goalOf(b)).isEqualTo("DISMISSED null");
+    }
+
+    @Test
+    void ligar_idRepetidoNoPedido_eAceito() throws Exception {
+        String reserve = createNamed("Reserva");
+        String a = createAsset("A ficticio", "10");
+
+        link(reserve, a, a).andExpect(status().isNoContent());
+
+        assertThat(goalOf(a)).isEqualTo("LINKED " + reserve);
+    }
+
+    @Test
+    void ligar_ativoOuCaixinhaInexistente_retorna404SemAlterarNada() throws Exception {
+        String reserve = createNamed("Reserva");
+        String a = createAsset("A ficticio", "10");
+        String unknown = UUID.randomUUID().toString();
+
+        link(reserve, a, unknown).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("Ativo não encontrado. Atualize a página e tente novamente"));
+        link(unknown, a).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("Caixinha não encontrada"));
+
+        assertThat(goalOf(a)).isEqualTo("PENDING null");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{\"assetIds\":[]}", "{\"assetIds\":[null]}"})
+    void ligar_listaVaziaOuComNulo_retorna400(String body) throws Exception {
+        send(HttpMethod.PUT, "/assets/goal", body).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void editarAtivoManual_mantemALigacao() throws Exception {
+        String reserve = createNamed("Reserva");
+        String a = createAsset("A ficticio", "10");
+        link(reserve, a);
+
+        send(HttpMethod.PUT, "/assets/" + a, "{\"name\":\"B ficticio\",\"type\":\"OUTRO\",\"currentValue\":15}")
+                .andExpect(jsonPath("$.goalStatus").value("LINKED"))
+                .andExpect(jsonPath("$.goalId").value(reserve));
+    }
+
+    @Test
+    void excluirCaixinha_devolveOsAtivosAPending() throws Exception {
+        String reserve = createNamed("Reserva");
+        String a = createAsset("A ficticio", "10");
+        link(reserve, a).andExpect(status().isNoContent());
+
+        send(HttpMethod.DELETE, "/goals/" + reserve, "").andExpect(status().isNoContent());
+
+        assertThat(goalOf(a)).isEqualTo("PENDING null");
+    }
+
+    @Test
+    void guardado_somaOsAtivosLigadosEAtualizaFaltaEValorPorMes() throws Exception {
+        String ps5 = create("{\"name\":\"PS5\",\"targetAmount\":1000,\"targetDate\":\"2026-12-01\"}");
+        String reserve = createNamed("Reserva");
+        String a = createAsset("A ficticio", "100.50");
+        String b = createAsset("B ficticio", "199.50");
+        createAsset("C ficticio", "999");
+        link(ps5, a, b);
+
+        list().andExpect(jsonPath("$[0].savedAmount").value(300.0))
+                .andExpect(jsonPath("$[0].remainingAmount").value(700.0))
+                .andExpect(jsonPath("$[0].monthlyAmount").value(350.0))
+                .andExpect(jsonPath("$[1].savedAmount").value(0));
+        send(HttpMethod.PUT, "/goals/" + ps5, "{\"name\":\"PS5\",\"targetAmount\":200}")
+                .andExpect(jsonPath("$.savedAmount").value(300.0))
+                .andExpect(jsonPath("$.remainingAmount").value(0))
+                .andExpect(jsonPath("$.monthlyAmount").value((Object) null));
+    }
+
+    @Test
+    void excluirAtivoManual_apagaALigacao() throws Exception {
+        String a = createAsset("A ficticio", "10");
+        link(createNamed("Reserva"), a);
+
+        send(HttpMethod.DELETE, "/assets/" + a, "").andExpect(status().isNoContent());
+
+        // the only check through the table: an orphan link can't be seen through the API
+        assertThat(goalLinkRepository.count()).isZero();
+    }
+
     @ParameterizedTest
     @CsvSource({
+            "PUT, /assets/goal",
             "GET, /goals",
             "POST, /goals",
             "PUT, /goals/00000000-0000-0000-0000-000000000000",

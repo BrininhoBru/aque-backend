@@ -1,5 +1,6 @@
 package com.aque.asset;
 
+import com.aque.asset.dto.request.AssetGoalRequest;
 import com.aque.asset.dto.request.AssetRequest;
 import com.aque.asset.dto.response.AssetResponse;
 import com.aque.asset.dto.response.AssetSyncResponse;
@@ -95,6 +96,24 @@ public class AssetController {
             @Parameter(description = "ID do ativo") @PathVariable UUID id,
             @Valid @RequestBody AssetRequest request) {
         return ResponseEntity.ok(assetService.update(id, request));
+    }
+
+    @Operation(
+            summary = "Ligar ativos a uma caixinha",
+            description = "Liga os ativos à caixinha; com `goalId` nulo, marca como fora de caixinhas. " +
+                    "Vale para ativos manuais e da Pluggy. É tudo ou nada.",
+            responses = {
+                    @ApiResponse(responseCode = "204", description = "Ligações salvas com sucesso"),
+                    @ApiResponse(responseCode = "400", description = "Lista vazia ou inválida",
+                            content = @Content),
+                    @ApiResponse(responseCode = "404", description = "Ativo ou caixinha não encontrada",
+                            content = @Content)
+            }
+    )
+    @PutMapping("/goal")
+    public ResponseEntity<Void> assignGoal(@Valid @RequestBody AssetGoalRequest request) {
+        assetService.assignGoal(request);
+        return ResponseEntity.noContent().build();
     }
 
     @Operation(
