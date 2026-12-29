@@ -27,7 +27,7 @@ match the indentation and style of neighboring files.
 
 ### Package-by-feature layout
 
-`src/main/java/com/aque/<domain>/` — each domain (`auth`, `user`, `transaction`, `category`, `person`, `recurring`, `split`, `dashboard`, `asset`) follows the same shape:
+`src/main/java/com/aque/<domain>/` — each domain (`auth`, `user`, `transaction`, `category`, `person`, `recurring`, `split`, `dashboard`, `asset`, `goal`) follows the same shape:
 
 ```
 <domain>/
