@@ -52,7 +52,7 @@ public class GoalService {
         Map<UUID, Goal> active = goalRepository.findByCompletedAtIsNull().stream()
                 .collect(Collectors.toMap(Goal::getId, Function.identity()));
 
-        // mesmo tamanho e mesmo conjunto: sem faltantes, sobras nem repetidos
+        // same size and same set: nothing missing, extra or repeated
         if (ids.size() != active.size() || !active.keySet().equals(new HashSet<>(ids))) {
             throw new BusinessException(
                     "A ordem deve trazer exatamente as caixinhas ativas",
@@ -72,7 +72,7 @@ public class GoalService {
         return toResponse(goalRepository.save(goal));
     }
 
-    // guardado fica em zero até existir a ligação com investimentos
+    // saved amount stays zero until assets can be linked to a goal
     private GoalResponse toResponse(Goal goal) {
         return GoalResponse.from(goal, BigDecimal.ZERO, LocalDate.now(clock));
     }

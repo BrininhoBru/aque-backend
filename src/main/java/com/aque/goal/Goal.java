@@ -32,7 +32,7 @@ public class Goal {
     @Column(nullable = false)
     private int position;
 
-    // nula = caixinha ativa
+    // null = active
     @Column(name = "completed_at")
     private LocalDate completedAt;
 }

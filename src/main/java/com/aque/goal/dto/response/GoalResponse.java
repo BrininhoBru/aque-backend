@@ -36,7 +36,7 @@ public record GoalResponse(
         );
     }
 
-    // não projeta rendimento; prazo no mês atual conta como um mês
+    // no yield projection; a deadline in the current month counts as one month
     private static BigDecimal monthlyAmount(BigDecimal remaining, LocalDate targetDate, LocalDate today) {
         if (remaining == null || targetDate == null || targetDate.isBefore(today)) {
             return null;

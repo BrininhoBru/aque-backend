@@ -155,15 +155,17 @@ class GoalControllerTest extends BaseIntegrationTest {
 
     @Test
     void excluir_removeECaixinhaNovaContinuaNoFim() throws Exception {
-        String first = createNamed("A");
-        createNamed("B");
-
-        send(HttpMethod.DELETE, "/goals/" + first, "").andExpect(status().isNoContent());
+        String a = createNamed("A");
+        String b = createNamed("B");
         createNamed("C");
 
+        send(HttpMethod.DELETE, "/goals/" + a, "").andExpect(status().isNoContent());
+        send(HttpMethod.DELETE, "/goals/" + b, "").andExpect(status().isNoContent());
+        createNamed("D");
+
         list().andExpect(jsonPath("$.length()").value(2))
-                .andExpect(jsonPath("$[0].name").value("B"))
-                .andExpect(jsonPath("$[1].name").value("C"));
+                .andExpect(jsonPath("$[0].name").value("C"))
+                .andExpect(jsonPath("$[1].name").value("D"));
     }
 
     @Test
