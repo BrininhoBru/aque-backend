@@ -2,6 +2,8 @@ package com.aque.exception;
 
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.ConcurrencyFailureException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -60,6 +62,17 @@ public class GlobalExceptionHandler {
                 .orElse("Parâmetro inválido");
         return ResponseEntity.badRequest()
                 .body(new ErrorResponse(400, message, LocalDateTime.now()));
+    }
+
+    // another request changed or removed the same data first. Only the exception class is logged:
+    // the message carries ids and values
+    @ExceptionHandler({ConcurrencyFailureException.class, DataIntegrityViolationException.class})
+    public ResponseEntity<ErrorResponse> handleDataConflict(Exception ex) {
+        log.warn("Data conflict: {}", ex.getClass().getSimpleName());
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new ErrorResponse(409,
+                        "Os dados mudaram enquanto você editava. Atualize a página e tente novamente",
+                        LocalDateTime.now()));
     }
 
     // sem estes dois, rota inexistente e método errado caíam no catch-all e viravam 500

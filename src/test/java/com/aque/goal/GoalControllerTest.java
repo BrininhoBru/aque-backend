@@ -655,6 +655,52 @@ class GoalControllerTest extends BaseIntegrationTest {
                 .andExpect(jsonPath("$[1].completedAt").value("2026-10-15"));
     }
 
+    private void expectConflict(ResultActions result) throws Exception {
+        result.andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.message")
+                        .value("Os dados mudaram enquanto você editava. Atualize a página e tente novamente"));
+    }
+
+    @Test
+    void ligar_duranteAExclusaoDaCaixinha_retorna409() throws Exception {
+        String ps5 = createNamed("PS5");
+        String a = createAsset("A ficticio", "10");
+        doAnswer(after(goalLinkRepository, () -> goalService.delete(UUID.fromString(ps5))))
+                .when(goalLinkRepository).saveAll(any());
+
+        expectConflict(link(ps5, a));
+    }
+
+    @Test
+    void ligar_oMesmoAtivoNovoDuasVezesAoMesmoTempo_retorna409() throws Exception {
+        String ps5 = createNamed("PS5");
+        String a = createAsset("A ficticio", "10");
+        doAnswer(after(goalLinkRepository, () -> goalLinkRepository.save(new GoalLink(a, null))))
+                .when(goalLinkRepository).saveAll(any());
+
+        expectConflict(link(ps5, a));
+    }
+
+    @Test
+    void editar_duranteAExclusao_retorna409() throws Exception {
+        String ps5 = createNamed("PS5");
+        doAnswer(before(goalRepository, () -> goalService.delete(UUID.fromString(ps5))))
+                .when(goalRepository).save(any());
+
+        expectConflict(send(HttpMethod.PUT, "/goals/" + ps5, "{\"name\":\"PS6\"}"));
+    }
+
+    @Test
+    void concluir_duasVezesAoMesmoTempo_retorna409() throws Exception {
+        String ps5 = createNamed("PS5");
+        link(ps5, createAsset("A ficticio", "10"));
+        doAnswer(after(goalLinkRepository, () -> goalService.complete(UUID.fromString(ps5))))
+                .when(goalLinkRepository).deleteByGoalId(any());
+
+        expectConflict(complete(ps5));
+    }
+
     @ParameterizedTest
     @CsvSource({
             "POST, /goals/00000000-0000-0000-0000-000000000000/complete",
