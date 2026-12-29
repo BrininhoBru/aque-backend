@@ -374,6 +374,23 @@ class GoalControllerTest extends BaseIntegrationTest {
         assertThat(goalOf(a)).isEqualTo("PENDING null");
     }
 
+    // the Pluggy id has no unique constraint: two rows can share one link
+    @Test
+    void ligar_doisAtivosComOMesmoExternalId_ligaOsDois() throws Exception {
+        String reserve = createNamed("Reserva");
+        String a = syncedAsset("10", null, null);
+        String b = syncedAsset("20", null, null);
+        Asset second = assetRepository.findById(UUID.fromString(b)).orElseThrow();
+        second.setExternalId(assetRepository.findById(UUID.fromString(a)).orElseThrow().getExternalId());
+        assetRepository.save(second);
+
+        link(reserve, a, b).andExpect(status().isNoContent());
+
+        assertThat(goalOf(a)).isEqualTo("LINKED " + reserve);
+        assertThat(goalOf(b)).isEqualTo("LINKED " + reserve);
+        list().andExpect(jsonPath("$[0].savedAmount").value(30.0));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"{}", "{\"assetIds\":[]}", "{\"assetIds\":[null]}"})
     void ligar_listaVaziaOuComNulo_retorna400(String body) throws Exception {

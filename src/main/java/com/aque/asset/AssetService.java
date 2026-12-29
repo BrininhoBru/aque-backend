@@ -98,7 +98,6 @@ public class AssetService {
 
         goalLinkRepository.saveAll(assets.stream()
                 .map(Asset::linkKey)
-                .distinct()
                 .map(key -> new GoalLink(key, request.goalId()))
                 .toList());
     }

@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
@@ -57,8 +58,7 @@ public class GoalService {
         BigDecimal pending = transactionRepository.sumPending(month, year, CategoryType.DESPESA);
 
         Map<String, UUID> goalByAssetKey = goalByAssetKey();
-        BigDecimal saved = assetRepository.findAll().stream()
-                .filter(asset -> goalByAssetKey.containsKey(asset.linkKey()))
+        BigDecimal saved = linkedAssets(goalByAssetKey)
                 .filter(asset -> asset.getPurchaseDate() != null
                         && YearMonth.from(asset.getPurchaseDate()).equals(current))
                 .map(asset -> asset.getOriginalValue() != null ? asset.getOriginalValue() : asset.getCurrentValue())
@@ -87,7 +87,8 @@ public class GoalService {
         goal.requireActive();
         goal.setCompletedAt(LocalDateTime.now(clock));
         goalLinkRepository.deleteByGoalId(id);
-        return toResponse(goal, savedByGoal());
+        // its links are gone, so nothing is saved in it anymore
+        return toResponse(goal, Map.of());
     }
 
     public void delete(UUID id) {
@@ -127,12 +128,16 @@ public class GoalService {
     // current value of the linked assets; a link whose asset is gone adds nothing
     private Map<UUID, BigDecimal> savedByGoal() {
         Map<String, UUID> goalByAssetKey = goalByAssetKey();
-        return assetRepository.findAll().stream()
-                .filter(asset -> goalByAssetKey.containsKey(asset.linkKey()))
+        return linkedAssets(goalByAssetKey)
                 .collect(Collectors.toMap(
                         asset -> goalByAssetKey.get(asset.linkKey()),
                         Asset::getCurrentValue,
                         BigDecimal::add));
+    }
+
+    private Stream<Asset> linkedAssets(Map<String, UUID> goalByAssetKey) {
+        return assetRepository.findAll().stream()
+                .filter(asset -> goalByAssetKey.containsKey(asset.linkKey()));
     }
 
     private Map<String, UUID> goalByAssetKey() {
