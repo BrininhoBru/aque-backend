@@ -490,8 +490,88 @@ class GoalControllerTest extends BaseIntegrationTest {
                 .andExpect(jsonPath("$.leftover").value(100.0));
     }
 
+    private ResultActions complete(String goalId) throws Exception {
+        return send(HttpMethod.POST, "/goals/" + goalId + "/complete", "");
+    }
+
+    @Test
+    void concluir_gravaADataEDevolveOsAtivosAPending() throws Exception {
+        String ps5 = create("{\"name\":\"PS5\",\"targetAmount\":1000}");
+        String reserve = createNamed("Reserva");
+        String a = createAsset("A ficticio", "100");
+        String b = createAsset("B ficticio", "200");
+        link(ps5, a);
+        link(reserve, b);
+
+        complete(ps5).andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(ps5))
+                // the clock says 15 October in Sao Paulo, 16 in UTC
+                .andExpect(jsonPath("$.completedAt").value("2026-10-15"))
+                .andExpect(jsonPath("$.savedAmount").value(0))
+                .andExpect(jsonPath("$.remainingAmount").value(1000.0));
+
+        assertThat(goalOf(a)).isEqualTo("PENDING null");
+        assertThat(goalOf(b)).isEqualTo("LINKED " + reserve);
+        assertThat(transactionRepository.count()).isZero();
+    }
+
+    @Test
+    void concluida_naoPodeSerEditadaConcluidaDeNovoNemReceberAtivos() throws Exception {
+        String ps5 = createNamed("PS5");
+        String reserve = createNamed("Reserva");
+        String a = createAsset("A ficticio", "100");
+        link(reserve, a);
+        complete(ps5).andExpect(status().isOk());
+        when(clock.instant()).thenReturn(Instant.parse("2026-11-20T12:00:00Z"));
+
+        String message = "Caixinha já concluída";
+        send(HttpMethod.PUT, "/goals/" + ps5, "{\"name\":\"PS6\"}")
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.message").value(message));
+        complete(ps5).andExpect(status().isConflict()).andExpect(jsonPath("$.message").value(message));
+        link(ps5, a).andExpect(status().isConflict()).andExpect(jsonPath("$.message").value(message));
+
+        assertThat(goalOf(a)).isEqualTo("LINKED " + reserve);
+        list().andExpect(jsonPath("$[1].name").value("PS5"))
+                .andExpect(jsonPath("$[1].completedAt").value("2026-10-15"));
+    }
+
+    @Test
+    void listar_ativasPorOrdemDepoisConcluidasDaMaisRecenteParaAMaisAntiga() throws Exception {
+        String a = createNamed("A");
+        String b = createNamed("B");
+        String c = createNamed("C");
+        String d = createNamed("D");
+
+        complete(c).andExpect(status().isOk());
+        when(clock.instant()).thenReturn(Instant.parse("2026-11-20T12:00:00Z"));
+        complete(a).andExpect(status().isOk());
+        send(HttpMethod.PUT, "/goals/order", order(d, b)).andExpect(status().isNoContent());
+
+        list().andExpect(jsonPath("$[0].name").value("D"))
+                .andExpect(jsonPath("$[1].name").value("B"))
+                .andExpect(jsonPath("$[2].name").value("A"))
+                .andExpect(jsonPath("$[3].name").value("C"));
+        send(HttpMethod.PUT, "/goals/order", order(d, b, a)).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void excluir_caixinhaConcluida_eAceito() throws Exception {
+        String ps5 = createNamed("PS5");
+        complete(ps5).andExpect(status().isOk());
+
+        send(HttpMethod.DELETE, "/goals/" + ps5, "").andExpect(status().isNoContent());
+
+        list().andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void concluir_inexistente_retorna404() throws Exception {
+        complete(UUID.randomUUID().toString()).andExpect(status().isNotFound());
+    }
+
     @ParameterizedTest
     @CsvSource({
+            "POST, /goals/00000000-0000-0000-0000-000000000000/complete",
             "GET, /goals/availability",
             "PUT, /assets/goal",
             "GET, /goals",

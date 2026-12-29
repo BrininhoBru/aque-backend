@@ -90,8 +90,10 @@ public class AssetService {
                     HttpStatus.NOT_FOUND
             );
         }
-        if (request.goalId() != null && !goalRepository.existsById(request.goalId())) {
-            throw new BusinessException("Caixinha não encontrada", HttpStatus.NOT_FOUND);
+        if (request.goalId() != null) {
+            goalRepository.findById(request.goalId())
+                    .orElseThrow(() -> new BusinessException("Caixinha não encontrada", HttpStatus.NOT_FOUND))
+                    .requireActive();
         }
 
         goalLinkRepository.saveAll(assets.stream()

@@ -38,7 +38,7 @@ public class GoalService {
 
     public List<GoalResponse> findAll() {
         Map<UUID, BigDecimal> saved = savedByGoal();
-        return goalRepository.findAllByOrderByPosition().stream()
+        return goalRepository.findAllForListing().stream()
                 .map(goal -> toResponse(goal, saved))
                 .toList();
     }
@@ -74,7 +74,19 @@ public class GoalService {
     }
 
     public GoalResponse update(UUID id, GoalRequest request) {
-        return save(findById(id), request);
+        Goal goal = findById(id);
+        goal.requireActive();
+        return save(goal, request);
+    }
+
+    // releases the linked assets: without a link they are pending again
+    @Transactional
+    public GoalResponse complete(UUID id) {
+        Goal goal = findById(id);
+        goal.requireActive();
+        goal.setCompletedAt(LocalDate.now(clock));
+        goalLinkRepository.deleteByGoalId(id);
+        return toResponse(goal, savedByGoal());
     }
 
     public void delete(UUID id) {

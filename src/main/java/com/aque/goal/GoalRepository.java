@@ -8,7 +8,9 @@ import java.util.UUID;
 
 public interface GoalRepository extends JpaRepository<Goal, UUID> {
 
-    List<Goal> findAllByOrderByPosition();
+    // active ones have no date and come first; completed ones newest first
+    @Query("SELECT g FROM Goal g ORDER BY g.completedAt DESC NULLS FIRST, g.position")
+    List<Goal> findAllForListing();
 
     List<Goal> findByCompletedAtIsNull();
 

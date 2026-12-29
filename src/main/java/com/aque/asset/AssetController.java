@@ -107,6 +107,8 @@ public class AssetController {
                     @ApiResponse(responseCode = "400", description = "Lista vazia ou inválida",
                             content = @Content),
                     @ApiResponse(responseCode = "404", description = "Ativo ou caixinha não encontrada",
+                            content = @Content),
+                    @ApiResponse(responseCode = "409", description = "Caixinha já concluída",
                             content = @Content)
             }
     )

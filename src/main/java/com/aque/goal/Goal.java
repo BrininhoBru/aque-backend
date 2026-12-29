@@ -1,9 +1,11 @@
 package com.aque.goal;
 
+import com.aque.exception.BusinessException;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.springframework.http.HttpStatus;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -35,4 +37,11 @@ public class Goal {
     // null = active
     @Column(name = "completed_at")
     private LocalDate completedAt;
+
+    // a completed goal is history: it can only be deleted
+    public void requireActive() {
+        if (completedAt != null) {
+            throw new BusinessException("Caixinha já concluída", HttpStatus.CONFLICT);
+        }
+    }
 }

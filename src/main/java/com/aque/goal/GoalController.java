@@ -31,7 +31,7 @@ public class GoalController {
 
     @Operation(
             summary = "Listar caixinhas",
-            description = "Retorna as caixinhas na ordem de prioridade",
+            description = "Retorna as ativas na ordem de prioridade e depois as concluídas, da mais recente para a mais antiga",
             responses = {
                     @ApiResponse(responseCode = "200", description = "Lista retornada com sucesso")
             }
@@ -79,6 +79,8 @@ public class GoalController {
                     @ApiResponse(responseCode = "400", description = "Dados inválidos",
                             content = @Content),
                     @ApiResponse(responseCode = "404", description = "Caixinha não encontrada",
+                            content = @Content),
+                    @ApiResponse(responseCode = "409", description = "Caixinha já concluída",
                             content = @Content)
             }
     )
@@ -87,6 +89,24 @@ public class GoalController {
             @Parameter(description = "ID da caixinha") @PathVariable UUID id,
             @Valid @RequestBody GoalRequest request) {
         return ResponseEntity.ok(goalService.update(id, request));
+    }
+
+    @Operation(
+            summary = "Concluir caixinha",
+            description = "Grava a data de conclusão e libera os ativos ligados, que voltam a ficar pendentes",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "Caixinha concluída com sucesso",
+                            content = @Content(schema = @Schema(implementation = GoalResponse.class))),
+                    @ApiResponse(responseCode = "404", description = "Caixinha não encontrada",
+                            content = @Content),
+                    @ApiResponse(responseCode = "409", description = "Caixinha já concluída",
+                            content = @Content)
+            }
+    )
+    @PostMapping("/{id}/complete")
+    public ResponseEntity<GoalResponse> complete(
+            @Parameter(description = "ID da caixinha") @PathVariable UUID id) {
+        return ResponseEntity.ok(goalService.complete(id));
     }
 
     @Operation(
