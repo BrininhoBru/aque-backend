@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
+import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.Map;
@@ -64,15 +65,29 @@ public class GlobalExceptionHandler {
                 .body(new ErrorResponse(400, message, LocalDateTime.now()));
     }
 
-    // another request changed or removed the same data first. Only the exception class is logged:
-    // the message carries ids and values
-    @ExceptionHandler({ConcurrencyFailureException.class, DataIntegrityViolationException.class})
-    public ResponseEntity<ErrorResponse> handleDataConflict(Exception ex) {
-        log.warn("Data conflict: {}", ex.getClass().getSimpleName());
+    // another request changed or removed the same data first
+    @ExceptionHandler(ConcurrencyFailureException.class)
+    public ResponseEntity<ErrorResponse> handleConcurrentChange(ConcurrencyFailureException ex) {
+        log.warn("Concurrent change: {}", ex.getClass().getSimpleName());
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(new ErrorResponse(409,
                         "Os dados mudaram enquanto você editava. Atualize a página e tente novamente",
                         LocalDateTime.now()));
+    }
+
+    // Never logs the exception itself: the database message carries names and values
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ErrorResponse> handleDataIntegrity(DataIntegrityViolationException ex) {
+        String constraint = ex.getCause() instanceof org.hibernate.exception.ConstraintViolationException violation
+                ? violation.getConstraintName() : null;
+        // only overlapping requests can break these: the goal was deleted, or the asset was just linked
+        if (constraint != null && constraint.startsWith("goal_links_")) {
+            return handleConcurrentChange(new ConcurrencyFailureException(constraint, ex));
+        }
+        String sqlState = ex.getMostSpecificCause() instanceof SQLException sql ? sql.getSQLState() : null;
+        log.error("Data integrity violation: sqlState={}, constraint={}", sqlState, constraint);
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(new ErrorResponse(500, "Erro interno do servidor", LocalDateTime.now()));
     }
 
     // sem estes dois, rota inexistente e método errado caíam no catch-all e viravam 500

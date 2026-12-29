@@ -183,7 +183,7 @@ Scheduled job (`RecurringTransactionJob`) runs outside the request cycle, writin
 - Bean validation (`@Valid` on request DTOs): `MethodArgumentNotValidException` → field-name/message map (`400`).
 - Query-param constraint violations: `ConstraintViolationException` → concatenated `field: message` string (`400`).
 - Auth failures: `BadCredentialsException` → hardcoded `401` message ("Credenciais inválidas").
-- Concurrent changes (`ConcurrencyFailureException`, `DataIntegrityViolationException`): `409` asking to refresh the page; only the exception class is logged.
+- Concurrent changes (`ConcurrencyFailureException`, or a broken `goal_links_*` constraint): `409` asking to refresh the page. Other `DataIntegrityViolationException`: `500`, logging only SQLState and constraint. Hibernate's own SQL error log is off, because the database detail carries names and values.
 - Everything else: caught by a generic `Exception` handler, logged at `error` level, returns a generic `500` body (no internal detail leaked).
 
 ## Cross-Cutting Concerns
