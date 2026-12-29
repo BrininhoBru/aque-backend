@@ -28,6 +28,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
@@ -95,6 +96,19 @@ class PluggySyncServiceTest extends BaseIntegrationTest {
     }
 
     @Test
+    void sincronizar_duasVezes_mantemOExternalIdEAtualizaOValor() {
+        syncService.sync();
+        stubAlfa(List.of(investment("inv-1", "CDB FICTICIO", "101.00"), investment("inv-2", "CDB FICTICIO", "200.00")));
+
+        syncService.sync();
+
+        assertThat(assetRepository.findAll())
+                .filteredOn(asset -> ITEM_ALFA.equals(asset.getPluggyItemId()))
+                .extracting(Asset::getExternalId, asset -> asset.getCurrentValue().toPlainString())
+                .containsExactlyInAnyOrder(tuple("inv-1", "101.00"), tuple("inv-2", "200.00"), tuple("acc-1", "80.00"));
+    }
+
+    @Test
     void sincronizar_comUmaPosicaoAMenos_removeAPosicao() {
         syncService.sync();
         stubAlfa(List.of(investment("inv-1", "CDB FICTICIO", "100.00")));
@@ -120,6 +134,8 @@ class PluggySyncServiceTest extends BaseIntegrationTest {
         Asset reloaded = assetRepository.findById(manual.getId()).orElseThrow();
         assertThat(reloaded.getName()).isEqualTo("Apartamento ficticio");
         assertThat(reloaded.getCurrentValue()).isEqualByComparingTo("999.99");
+        assertThat(reloaded.getExternalId()).isNull();
+        assertThat(reloaded.getOriginalValue()).isNull();
     }
 
     @Test
@@ -206,6 +222,8 @@ class PluggySyncServiceTest extends BaseIntegrationTest {
                         .header("Authorization", token))
                 .andExpect(jsonPath("$.length()").value(3))
                 .andExpect(jsonPath("$[0].source").value("PLUGGY"))
+                .andExpect(jsonPath("$[0].externalId").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$[0].originalValue").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$[0].institution").value("Banco Alfa"));
     }
 
@@ -267,11 +285,11 @@ class PluggySyncServiceTest extends BaseIntegrationTest {
     private void stubAlfa(List<PluggyInvestment> investments) {
         List<PluggyInvestment> withWithdrawn = new ArrayList<>(investments);
         withWithdrawn.add(new PluggyInvestment("inv-9", "CDB RESGATADO", null, "FIXED_INCOME", "CDB",
-                new BigDecimal("10.00"), null, "TOTAL_WITHDRAWAL", today, null));
+                new BigDecimal("10.00"), null, "TOTAL_WITHDRAWAL", today, null, null));
         doReturn(withWithdrawn).when(pluggyClient).fetchInvestments(ITEM_ALFA);
         when(pluggyClient.fetchAccounts(ITEM_ALFA)).thenReturn(List.of(
-                new PluggyAccount("BANK", "CHECKING_ACCOUNT", "Conta ficticia", new BigDecimal("80.00")),
-                new PluggyAccount("CREDIT", "CREDIT_CARD", "Cartao ficticio", new BigDecimal("-30.00"))));
+                new PluggyAccount("acc-1", "BANK", "CHECKING_ACCOUNT", "Conta ficticia", new BigDecimal("80.00")),
+                new PluggyAccount("acc-2", "CREDIT", "CREDIT_CARD", "Cartao ficticio", new BigDecimal("-30.00"))));
     }
 
     private void stubBeta(List<PluggyInvestment> investments) {
@@ -281,7 +299,7 @@ class PluggySyncServiceTest extends BaseIntegrationTest {
 
     private PluggyInvestment investment(String id, String name, String balance) {
         return new PluggyInvestment(id, name, null, "FIXED_INCOME", "CDB", new BigDecimal(balance), null,
-                "ACTIVE", today, null);
+                "ACTIVE", today, null, null);
     }
 
     private List<String> namesOf(String itemId) {

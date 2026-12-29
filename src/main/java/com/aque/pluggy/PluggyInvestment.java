@@ -20,6 +20,7 @@ public record PluggyInvestment(
         BigDecimal quantity,
         String status,
         String date,
-        String purchaseDate
+        String purchaseDate,
+        BigDecimal amountOriginal
 ) {
 }
