@@ -2,10 +2,14 @@ package com.aque.goal;
 
 import com.aque.asset.Asset;
 import com.aque.asset.AssetRepository;
+import com.aque.category.CategoryType;
 import com.aque.exception.BusinessException;
 import com.aque.goal.dto.request.GoalOrderRequest;
 import com.aque.goal.dto.request.GoalRequest;
+import com.aque.goal.dto.response.AvailabilityResponse;
 import com.aque.goal.dto.response.GoalResponse;
+import com.aque.transaction.TransactionRepository;
+import com.aque.transaction.TransactionStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -14,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -29,12 +34,37 @@ public class GoalService {
     private final Clock clock;
     private final GoalLinkRepository goalLinkRepository;
     private final AssetRepository assetRepository;
+    private final TransactionRepository transactionRepository;
 
     public List<GoalResponse> findAll() {
         Map<UUID, BigDecimal> saved = savedByGoal();
         return goalRepository.findAllByOrderByPosition().stream()
                 .map(goal -> toResponse(goal, saved))
                 .toList();
+    }
+
+    // what is still free to set aside in the current month; can be negative
+    public AvailabilityResponse availability() {
+        YearMonth current = YearMonth.now(clock);
+        int month = current.getMonthValue();
+        int year = current.getYear();
+
+        BigDecimal leftover = transactionRepository
+                .sumPaid(month, year, CategoryType.RECEITA, TransactionStatus.PAGO)
+                .subtract(transactionRepository
+                        .sumPaid(month, year, CategoryType.DESPESA, TransactionStatus.PAGO));
+        BigDecimal pending = transactionRepository.sumPending(month, year, CategoryType.DESPESA);
+
+        Map<String, UUID> goalByAssetKey = goalByAssetKey();
+        BigDecimal saved = assetRepository.findAll().stream()
+                .filter(asset -> goalByAssetKey.containsKey(asset.linkKey()))
+                .filter(asset -> asset.getPurchaseDate() != null
+                        && YearMonth.from(asset.getPurchaseDate()).equals(current))
+                .map(asset -> asset.getOriginalValue() != null ? asset.getOriginalValue() : asset.getCurrentValue())
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        return new AvailabilityResponse(year, month, leftover, saved, pending,
+                leftover.subtract(saved).subtract(pending));
     }
 
     public GoalResponse create(GoalRequest request) {
@@ -83,14 +113,18 @@ public class GoalService {
 
     // current value of the linked assets; a link whose asset is gone adds nothing
     private Map<UUID, BigDecimal> savedByGoal() {
-        Map<String, UUID> goalByAssetKey = goalLinkRepository.findByGoalIdIsNotNull().stream()
-                .collect(Collectors.toMap(GoalLink::getAssetKey, GoalLink::getGoalId));
+        Map<String, UUID> goalByAssetKey = goalByAssetKey();
         return assetRepository.findAll().stream()
                 .filter(asset -> goalByAssetKey.containsKey(asset.linkKey()))
                 .collect(Collectors.toMap(
                         asset -> goalByAssetKey.get(asset.linkKey()),
                         Asset::getCurrentValue,
                         BigDecimal::add));
+    }
+
+    private Map<String, UUID> goalByAssetKey() {
+        return goalLinkRepository.findByGoalIdIsNotNull().stream()
+                .collect(Collectors.toMap(GoalLink::getAssetKey, GoalLink::getGoalId));
     }
 
     private Goal findById(UUID id) {

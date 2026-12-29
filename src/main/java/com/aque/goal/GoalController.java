@@ -2,6 +2,7 @@ package com.aque.goal;
 
 import com.aque.goal.dto.request.GoalOrderRequest;
 import com.aque.goal.dto.request.GoalRequest;
+import com.aque.goal.dto.response.AvailabilityResponse;
 import com.aque.goal.dto.response.GoalResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -38,6 +39,19 @@ public class GoalController {
     @GetMapping
     public ResponseEntity<List<GoalResponse>> findAll() {
         return ResponseEntity.ok(goalService.findAll());
+    }
+
+    @Operation(
+            summary = "Livre para guardar no mês",
+            description = "Sobrou (receitas pagas menos despesas pagas) menos o já guardado e as despesas "
+                    + "pendentes do mês corrente. Pode ser negativo.",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "Valores do mês corrente")
+            }
+    )
+    @GetMapping("/availability")
+    public ResponseEntity<AvailabilityResponse> availability() {
+        return ResponseEntity.ok(goalService.availability());
     }
 
     @Operation(

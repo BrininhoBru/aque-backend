@@ -1,8 +1,18 @@
 package com.aque.goal;
 
 import com.aque.BaseIntegrationTest;
+import com.aque.asset.Asset;
 import com.aque.asset.AssetRepository;
+import com.aque.asset.AssetSource;
+import com.aque.asset.AssetType;
+import com.aque.category.Category;
+import com.aque.category.CategoryRepository;
+import com.aque.category.CategoryType;
+import com.aque.transaction.Transaction;
+import com.aque.transaction.TransactionRepository;
+import com.aque.transaction.TransactionStatus;
 import com.fasterxml.jackson.databind.JsonNode;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -16,9 +26,13 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -41,6 +55,14 @@ class GoalControllerTest extends BaseIntegrationTest {
     @Autowired
     private GoalLinkRepository goalLinkRepository;
 
+    @Autowired
+    private TransactionRepository transactionRepository;
+
+    @Autowired
+    private CategoryRepository categoryRepository;
+
+    private final List<Category> categories = new ArrayList<>();
+
     @MockitoBean
     private Clock clock;
 
@@ -49,9 +71,18 @@ class GoalControllerTest extends BaseIntegrationTest {
         assetRepository.deleteAll();
         goalLinkRepository.deleteAll();
         goalRepository.deleteAll();
+        transactionRepository.deleteAll();
         // 2026-10-15 em America/Sao_Paulo (ainda dia 16 em UTC)
         when(clock.instant()).thenReturn(Instant.parse("2026-10-16T01:00:00Z"));
         when(clock.getZone()).thenReturn(ZoneId.of("America/Sao_Paulo"));
+    }
+
+    // other test classes delete all categories and don't expect leftover transactions
+    @AfterEach
+    void removeTransactions() {
+        transactionRepository.deleteAll();
+        categoryRepository.deleteAll(categories);
+        categories.clear();
     }
 
     private ResultActions send(HttpMethod method, String url, String body) throws Exception {
@@ -353,8 +384,115 @@ class GoalControllerTest extends BaseIntegrationTest {
         assertThat(goalLinkRepository.count()).isZero();
     }
 
+    private void transaction(CategoryType type, int year, int month, TransactionStatus status,
+                             String expected, String paid) {
+        Category category = new Category();
+        category.setName("Ficticia " + categories.size());
+        category.setType(type);
+        categories.add(categoryRepository.save(category));
+
+        Transaction transaction = new Transaction();
+        transaction.setDescription("Lancamento ficticio");
+        transaction.setCategory(category);
+        transaction.setType(type);
+        transaction.setReferenceYear(year);
+        transaction.setReferenceMonth(month);
+        transaction.setStatus(status);
+        transaction.setAmountExpected(new BigDecimal(expected));
+        transaction.setAmountPaid(paid == null ? null : new BigDecimal(paid));
+        transactionRepository.save(transaction);
+    }
+
+    // only synced assets carry purchase date and original value
+    private String syncedAsset(String currentValue, String originalValue, String purchaseDate) {
+        Asset asset = new Asset();
+        asset.setName("Investimento ficticio");
+        asset.setType(AssetType.OUTRO);
+        asset.setSource(AssetSource.PLUGGY);
+        asset.setExternalId(UUID.randomUUID().toString());
+        asset.setCurrentValue(new BigDecimal(currentValue));
+        asset.setOriginalValue(originalValue == null ? null : new BigDecimal(originalValue));
+        asset.setPurchaseDate(purchaseDate == null ? null : LocalDate.parse(purchaseDate));
+        return assetRepository.save(asset).getId().toString();
+    }
+
+    private ResultActions availability() throws Exception {
+        return send(HttpMethod.GET, "/goals/availability", "").andExpect(status().isOk());
+    }
+
+    @Test
+    void disponivel_descontaOGuardadoEAsPendentesDoQueSobrou() throws Exception {
+        transaction(CategoryType.RECEITA, 2026, 10, TransactionStatus.PAGO, "5000", "3000.50");
+        transaction(CategoryType.RECEITA, 2026, 10, TransactionStatus.PENDENTE, "900", null);
+        transaction(CategoryType.DESPESA, 2026, 10, TransactionStatus.PAGO, "1500", "1400.50");
+        transaction(CategoryType.DESPESA, 2026, 10, TransactionStatus.PENDENTE, "500", null);
+        // other months don't count
+        transaction(CategoryType.RECEITA, 2026, 9, TransactionStatus.PAGO, "10", "10");
+        transaction(CategoryType.DESPESA, 2025, 10, TransactionStatus.PENDENTE, "20", null);
+        link(createNamed("Reserva"), syncedAsset("750", "700", "2026-10-01"));
+
+        availability()
+                .andExpect(jsonPath("$.year").value(2026))
+                .andExpect(jsonPath("$.month").value(10))
+                .andExpect(jsonPath("$.leftover").value(1600.0))
+                .andExpect(jsonPath("$.saved").value(700.0))
+                .andExpect(jsonPath("$.pendingExpenses").value(500.0))
+                .andExpect(jsonPath("$.available").value(400.0));
+    }
+
+    @Test
+    void disponivel_mesSemNada_respondeZeros() throws Exception {
+        availability()
+                .andExpect(jsonPath("$.leftover").value(0))
+                .andExpect(jsonPath("$.saved").value(0))
+                .andExpect(jsonPath("$.pendingExpenses").value(0))
+                .andExpect(jsonPath("$.available").value(0));
+    }
+
+    @Test
+    void disponivel_podeSerNegativo() throws Exception {
+        transaction(CategoryType.DESPESA, 2026, 10, TransactionStatus.PAGO, "100", "100");
+        transaction(CategoryType.DESPESA, 2026, 10, TransactionStatus.PENDENTE, "50", null);
+
+        availability()
+                .andExpect(jsonPath("$.leftover").value(-100.0))
+                .andExpect(jsonPath("$.available").value(-150.0));
+    }
+
+    @Test
+    void disponivel_guardadoContaSoLigadosCompradosNoMes() throws Exception {
+        String reserve = createNamed("Reserva");
+        link(reserve,
+                syncedAsset("110", "100", "2026-10-01"),
+                syncedAsset("20", null, "2026-10-31"),    // no original value: current one
+                syncedAsset("1000", "1000", "2026-09-30"),
+                syncedAsset("2000", "2000", "2025-10-15"),
+                syncedAsset("3000", "3000", "2026-11-01"),
+                syncedAsset("4000", "4000", null),
+                createAsset("Manual ficticio", "5000"));
+        link(null, syncedAsset("6000", "6000", "2026-10-10"));
+        syncedAsset("7000", "7000", "2026-10-10");        // pending
+
+        availability()
+                .andExpect(jsonPath("$.saved").value(120.0))
+                .andExpect(jsonPath("$.available").value(-120.0));
+    }
+
+    @Test
+    void disponivel_mesCorrenteEOdeSaoPaulo() throws Exception {
+        // already November in UTC, still 31 October in Sao Paulo
+        when(clock.instant()).thenReturn(Instant.parse("2026-11-01T01:00:00Z"));
+        transaction(CategoryType.RECEITA, 2026, 10, TransactionStatus.PAGO, "100", "100");
+        transaction(CategoryType.RECEITA, 2026, 11, TransactionStatus.PAGO, "999", "999");
+
+        availability()
+                .andExpect(jsonPath("$.month").value(10))
+                .andExpect(jsonPath("$.leftover").value(100.0));
+    }
+
     @ParameterizedTest
     @CsvSource({
+            "GET, /goals/availability",
             "PUT, /assets/goal",
             "GET, /goals",
             "POST, /goals",
