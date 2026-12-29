@@ -193,6 +193,42 @@ class GoalControllerTest extends BaseIntegrationTest {
         send(HttpMethod.PUT, "/goals/" + id, body).andExpect(status().isBadRequest());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"name\":\"PS5\",\"targetDate\":\"+999999999-12-31\"}",
+            "{\"name\":\"PS5\",\"targetDate\":\"-9999-12-31\"}",
+            "{\"name\":\"PS5\",\"targetDate\":\"1899-12-31\"}",
+            "{\"name\":\"PS5\",\"targetDate\":\"3000-01-01\"}",
+            "{\"name\":\"PS\\u00005\"}",
+            "{\"name\":\"PS\\n5\"}",
+            "{\"name\":\"PS\\u00855\"}"
+    })
+    void criarOuEditar_dataAbsurdaOuCaractereDeControle_retorna400(String body) throws Exception {
+        String id = createNamed("Reserva");
+
+        send(HttpMethod.POST, "/goals", body).andExpect(status().isBadRequest());
+        send(HttpMethod.PUT, "/goals/" + id, body).andExpect(status().isBadRequest());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"1900-01-01", "2020-05-10", "2999-12-31"})
+    void criar_comDataNosLimitesOuPassada_eAceito(String targetDate) throws Exception {
+        create("{\"name\":\"Viagem ✈️ à praia\",\"targetDate\":\"" + targetDate + "\"}");
+    }
+
+    @Test
+    void criarOuEditar_nomeOuAlvoAlemDoTamanho_retorna400() throws Exception {
+        String id = createNamed("Reserva");
+
+        for (String body : new String[]{
+                "{\"name\":\"" + "a".repeat(101) + "\"}",
+                "{\"name\":\"PS5\",\"targetAmount\":10000000000000}"}) {
+            send(HttpMethod.POST, "/goals", body).andExpect(status().isBadRequest());
+            send(HttpMethod.PUT, "/goals/" + id, body).andExpect(status().isBadRequest());
+        }
+        create("{\"name\":\"" + "a".repeat(100) + "\",\"targetAmount\":9999999999999.99}");
+    }
+
     @Test
     void editar_substituiOsCampos() throws Exception {
         String id = create("{\"name\":\"PS5\",\"targetAmount\":4000,\"targetDate\":\"2027-06-30\"}");
