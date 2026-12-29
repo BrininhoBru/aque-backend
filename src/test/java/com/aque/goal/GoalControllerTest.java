@@ -567,6 +567,20 @@ class GoalControllerTest extends BaseIntegrationTest {
     }
 
     @Test
+    void listar_concluidasNoMesmoDia_aUltimaConcluidaVemPrimeiro() throws Exception {
+        String a = createNamed("A");
+        String b = createNamed("B");
+
+        complete(a).andExpect(status().isOk());
+        when(clock.instant()).thenReturn(Instant.parse("2026-10-16T02:00:00Z"));
+        complete(b).andExpect(status().isOk());
+
+        list().andExpect(jsonPath("$[0].name").value("B"))
+                .andExpect(jsonPath("$[0].completedAt").value("2026-10-15"))
+                .andExpect(jsonPath("$[1].name").value("A"));
+    }
+
+    @Test
     void excluir_caixinhaConcluida_eAceito() throws Exception {
         String ps5 = createNamed("PS5");
         complete(ps5).andExpect(status().isOk());

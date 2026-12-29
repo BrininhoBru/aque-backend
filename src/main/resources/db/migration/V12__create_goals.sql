@@ -4,5 +4,5 @@ CREATE TABLE goals (
     target_amount NUMERIC(15,2) CHECK (target_amount > 0),
     target_date   DATE,
     position      INTEGER       NOT NULL,
-    completed_at  DATE
+    completed_at  TIMESTAMP
 );

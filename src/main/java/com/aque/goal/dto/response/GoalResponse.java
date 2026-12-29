@@ -32,7 +32,7 @@ public record GoalResponse(
                 savedAmount,
                 remaining,
                 monthlyAmount(remaining, goal.getTargetDate(), today),
-                goal.getCompletedAt()
+                goal.getCompletedAt() == null ? null : goal.getCompletedAt().toLocalDate()
         );
     }
 

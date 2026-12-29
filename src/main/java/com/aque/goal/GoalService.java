@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.util.HashSet;
 import java.util.List;
@@ -84,7 +85,7 @@ public class GoalService {
     public GoalResponse complete(UUID id) {
         Goal goal = findById(id);
         goal.requireActive();
-        goal.setCompletedAt(LocalDate.now(clock));
+        goal.setCompletedAt(LocalDateTime.now(clock));
         goalLinkRepository.deleteByGoalId(id);
         return toResponse(goal, savedByGoal());
     }

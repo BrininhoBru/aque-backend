@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.UUID;
 
 @Entity
@@ -37,9 +38,9 @@ public class Goal {
     @Column(nullable = false)
     private int position;
 
-    // null = active
+    // null = active; the time orders goals completed on the same day
     @Column(name = "completed_at")
-    private LocalDate completedAt;
+    private LocalDateTime completedAt;
 
     // a completed goal is history: it can only be deleted
     public void requireActive() {
