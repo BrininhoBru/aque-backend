@@ -345,7 +345,7 @@ class GoalControllerTest extends BaseIntegrationTest {
     @Test
     void excluirAtivoManual_apagaALigacao() throws Exception {
         String a = createAsset("A ficticio", "10");
-        link(createNamed("Reserva"), a);
+        link(createNamed("Reserva"), a).andExpect(status().isNoContent());
 
         send(HttpMethod.DELETE, "/assets/" + a, "").andExpect(status().isNoContent());
 

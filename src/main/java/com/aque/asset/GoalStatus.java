@@ -1,4 +1,4 @@
-package com.aque.asset.dto.response;
+package com.aque.asset;
 
 public enum GoalStatus {
     PENDING,

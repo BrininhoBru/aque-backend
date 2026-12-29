@@ -3,6 +3,7 @@ package com.aque.asset.dto.response;
 import com.aque.asset.Asset;
 import com.aque.asset.AssetSource;
 import com.aque.asset.AssetType;
+import com.aque.asset.GoalStatus;
 import com.aque.goal.GoalLink;
 import com.aque.person.dto.response.PersonResponse;
 
