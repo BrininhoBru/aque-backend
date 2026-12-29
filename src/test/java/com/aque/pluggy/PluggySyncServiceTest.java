@@ -36,6 +36,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -340,6 +341,35 @@ class PluggySyncServiceTest extends BaseIntegrationTest {
         sync();
 
         assertThat(goalOf("CDB FICTICIO")).isEqualTo("LINKED " + reserve);
+    }
+
+    @Test
+    void investimentoQueSomeDoSync_zeraOGuardado() throws Exception {
+        sync();
+        link(createGoal("Reserva"), assetId("CDB FICTICIO"));
+
+        stubAlfa(List.of());
+        sync();
+
+        mockMvc.perform(get("/goals").header("Authorization", token))
+                .andExpect(jsonPath("$[0].savedAmount").value(0));
+    }
+
+    @Test
+    void concluirOuExcluirCaixinha_devolveAtivoDaPluggyAPending() throws Exception {
+        sync();
+        String ps5 = createGoal("PS5");
+        String reserve = createGoal("Reserva");
+        link(ps5, assetId("CDB FICTICIO"));
+        link(reserve, assetId("LCI FICTICIA"));
+
+        mockMvc.perform(post("/goals/" + ps5 + "/complete").header("Authorization", token))
+                .andExpect(status().isOk());
+        mockMvc.perform(delete("/goals/" + reserve).header("Authorization", token))
+                .andExpect(status().isNoContent());
+
+        assertThat(goalOf("CDB FICTICIO")).isEqualTo("PENDING null");
+        assertThat(goalOf("LCI FICTICIA")).isEqualTo("PENDING null");
     }
 
     private void sync() throws Exception {
