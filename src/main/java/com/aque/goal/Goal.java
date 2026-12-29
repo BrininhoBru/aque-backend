@@ -5,6 +5,7 @@ import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.DynamicUpdate;
 import org.springframework.http.HttpStatus;
 
 import java.math.BigDecimal;
@@ -16,6 +17,8 @@ import java.util.UUID;
 @Getter
 @Setter
 @NoArgsConstructor
+// writes only the changed columns: an edit or reorder that overlaps the completion must not reopen the goal
+@DynamicUpdate
 public class Goal {
 
     @Id

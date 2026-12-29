@@ -13,6 +13,10 @@ import com.aque.transaction.TransactionRepository;
 import com.aque.transaction.TransactionStatus;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.AfterEach;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.mockito.stubbing.Answer;
+import org.mockito.invocation.InvocationOnMock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -34,8 +38,13 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -46,14 +55,17 @@ class GoalControllerTest extends BaseIntegrationTest {
     @Autowired
     private MockMvc mockMvc;
 
-    @Autowired
+    @MockitoSpyBean
     private GoalRepository goalRepository;
 
     @Autowired
     private AssetRepository assetRepository;
 
-    @Autowired
+    @MockitoSpyBean
     private GoalLinkRepository goalLinkRepository;
+
+    @Autowired
+    private GoalService goalService;
 
     @Autowired
     private TransactionRepository transactionRepository;
@@ -567,6 +579,66 @@ class GoalControllerTest extends BaseIntegrationTest {
     @Test
     void concluir_inexistente_retorna404() throws Exception {
         complete(UUID.randomUUID().toString()).andExpect(status().isNotFound());
+    }
+
+    // The "other request" runs and commits, once, while the request under test is stopped right
+    // before or right after a repository call: a deterministic overlap, no sleeps. It needs its own
+    // thread: on this one it would share the EntityManager that open-in-view binds to the request.
+
+    private void commitInBetween(Runnable other) {
+        CompletableFuture.runAsync(other).orTimeout(10, TimeUnit.SECONDS).join();
+    }
+
+    // the spy of a repository proxy delegates through its default answer
+    private static Object real(Object spy, InvocationOnMock invocation) throws Throwable {
+        return mockingDetails(spy).getMockCreationSettings().getDefaultAnswer().answer(invocation);
+    }
+
+    private <T> Answer<Object> before(T spy, Runnable other) {
+        AtomicBoolean done = new AtomicBoolean();
+        return invocation -> {
+            if (done.compareAndSet(false, true)) {
+                commitInBetween(other);
+            }
+            return real(spy, invocation);
+        };
+    }
+
+    private <T> Answer<Object> after(T spy, Runnable other) {
+        AtomicBoolean done = new AtomicBoolean();
+        return invocation -> {
+            boolean first = done.compareAndSet(false, true);
+            Object result = real(spy, invocation);
+            if (first) {
+                commitInBetween(other);
+            }
+            return result;
+        };
+    }
+
+    @Test
+    void editar_duranteAConclusao_naoReabreACaixinha() throws Exception {
+        String ps5 = createNamed("PS5");
+        doAnswer(before(goalRepository, () -> goalService.complete(UUID.fromString(ps5))))
+                .when(goalRepository).save(any());
+
+        send(HttpMethod.PUT, "/goals/" + ps5, "{\"name\":\"PS6\"}").andExpect(status().isOk());
+
+        list().andExpect(jsonPath("$[0].name").value("PS6"))
+                .andExpect(jsonPath("$[0].completedAt").value("2026-10-15"));
+    }
+
+    @Test
+    void ordenar_duranteAConclusao_naoReabreACaixinha() throws Exception {
+        String a = createNamed("A");
+        String b = createNamed("B");
+        doAnswer(after(goalRepository, () -> goalService.complete(UUID.fromString(a))))
+                .when(goalRepository).findByCompletedAtIsNull();
+
+        send(HttpMethod.PUT, "/goals/order", order(b, a)).andExpect(status().isNoContent());
+
+        list().andExpect(jsonPath("$[1].name").value("A"))
+                .andExpect(jsonPath("$[1].completedAt").value("2026-10-15"));
     }
 
     @ParameterizedTest
