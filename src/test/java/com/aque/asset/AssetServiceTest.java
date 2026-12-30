@@ -4,6 +4,8 @@ import com.aque.asset.dto.request.AssetRequest;
 import com.aque.asset.dto.response.AssetResponse;
 import com.aque.asset.dto.response.NetWorthResponse;
 import com.aque.exception.BusinessException;
+import com.aque.goal.GoalLinkRepository;
+import com.aque.goal.GoalRepository;
 import com.aque.person.Person;
 import com.aque.person.PersonRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,6 +36,12 @@ class AssetServiceTest {
 
     @Mock
     private PersonRepository personRepository;
+
+    @Mock
+    private GoalLinkRepository goalLinkRepository;
+
+    @Mock
+    private GoalRepository goalRepository;
 
     @InjectMocks
     private AssetService service;

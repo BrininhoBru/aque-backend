@@ -7,6 +7,10 @@ import com.aque.asset.AssetSource;
 import com.aque.asset.AssetType;
 import com.aque.asset.dto.response.AssetSyncResponse;
 import com.aque.asset.dto.response.ConnectionSyncResult;
+import com.aque.goal.GoalLinkRepository;
+import com.aque.goal.GoalRepository;
+import com.fasterxml.jackson.databind.JsonNode;
+import org.springframework.http.MediaType;
 import com.aque.person.Person;
 import com.aque.person.PersonRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,8 +36,10 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -67,11 +73,19 @@ class PluggySyncServiceTest extends BaseIntegrationTest {
     @Autowired
     private PluggyConnectionRepository connectionRepository;
 
+    @Autowired
+    private GoalRepository goalRepository;
+
+    @Autowired
+    private GoalLinkRepository goalLinkRepository;
+
     private final String today = LocalDate.now(ZoneId.of("America/Sao_Paulo")) + "T00:00:00.000Z";
 
     @BeforeEach
     void setup() {
         assetRepository.deleteAll();
+        goalLinkRepository.deleteAll();
+        goalRepository.deleteAll();
         connectionRepository.deleteAll();
         personRepository.deleteAll();
 
@@ -280,6 +294,131 @@ class PluggySyncServiceTest extends BaseIntegrationTest {
         mockMvc.perform(get("/assets/connections").header("Authorization", token))
                 .andExpect(jsonPath("$[1].lastError").isEmpty())
                 .andExpect(jsonPath("$[1].lastSuccessAt").value(matchesPattern(DATE_TIME_PATTERN)));
+    }
+
+    @Test
+    void ligacaoEDispensa_sobrevivemADuasSincronizacoes() throws Exception {
+        sync();
+        String reserve = createGoal("Reserva");
+        link(reserve, assetId("CDB FICTICIO"));
+        link(null, assetId("LCI FICTICIA"));
+
+        stubAlfa(List.of(investment("inv-1", "CDB FICTICIO", "110.00"), investment("inv-2", "LCI FICTICIA", "200.00"),
+                investment("inv-4", "LCA FICTICIA", "5.00")));
+        sync();
+        sync();
+
+        assertThat(goalOf("CDB FICTICIO")).isEqualTo("LINKED " + reserve);
+        assertThat(goalOf("LCI FICTICIA")).isEqualTo("DISMISSED null");
+        assertThat(goalOf("LCA FICTICIA")).isEqualTo("PENDING null");
+        mockMvc.perform(get("/goals").header("Authorization", token))
+                .andExpect(jsonPath("$[0].savedAmount").value(110.0));
+    }
+
+    @Test
+    void investimentosComMesmoNome_ficamEmCaixinhasDiferentes() throws Exception {
+        stubAlfa(List.of(investment("inv-1", "CDB FICTICIO", "100.00"), investment("inv-2", "CDB FICTICIO", "200.00")));
+        sync();
+        String reserve = createGoal("Reserva");
+        String ps5 = createGoal("PS5");
+        link(reserve, assetIdByValue("100.00"));
+        link(ps5, assetIdByValue("200.00"));
+        sync();
+
+        assertThat(goalOf(assetIdByValue("100.00"))).isEqualTo("LINKED " + reserve);
+        assertThat(goalOf(assetIdByValue("200.00"))).isEqualTo("LINKED " + ps5);
+    }
+
+    @Test
+    void investimentoQueSomeEVolta_reapareceNaMesmaCaixinha() throws Exception {
+        sync();
+        String reserve = createGoal("Reserva");
+        link(reserve, assetId("CDB FICTICIO"));
+
+        stubAlfa(List.of());
+        sync();
+        stubAlfa(List.of(investment("inv-1", "CDB FICTICIO", "100.00")));
+        sync();
+
+        assertThat(goalOf("CDB FICTICIO")).isEqualTo("LINKED " + reserve);
+    }
+
+    @Test
+    void investimentoQueSomeDoSync_zeraOGuardado() throws Exception {
+        sync();
+        link(createGoal("Reserva"), assetId("CDB FICTICIO"));
+
+        stubAlfa(List.of());
+        sync();
+
+        mockMvc.perform(get("/goals").header("Authorization", token))
+                .andExpect(jsonPath("$[0].savedAmount").value(0));
+    }
+
+    @Test
+    void concluirOuExcluirCaixinha_devolveAtivoDaPluggyAPending() throws Exception {
+        sync();
+        String ps5 = createGoal("PS5");
+        String reserve = createGoal("Reserva");
+        link(ps5, assetId("CDB FICTICIO"));
+        link(reserve, assetId("LCI FICTICIA"));
+
+        mockMvc.perform(post("/goals/" + ps5 + "/complete").header("Authorization", token))
+                .andExpect(status().isOk());
+        mockMvc.perform(delete("/goals/" + reserve).header("Authorization", token))
+                .andExpect(status().isNoContent());
+
+        assertThat(goalOf("CDB FICTICIO")).isEqualTo("PENDING null");
+        assertThat(goalOf("LCI FICTICIA")).isEqualTo("PENDING null");
+    }
+
+    private void sync() throws Exception {
+        mockMvc.perform(post("/assets/sync").header("Authorization", token)).andExpect(status().isOk());
+    }
+
+    private String createGoal(String name) throws Exception {
+        String response = mockMvc.perform(post("/goals").header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"" + name + "\"}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return objectMapper.readTree(response).get("id").asText();
+    }
+
+    private void link(String goalId, String assetId) throws Exception {
+        var body = objectMapper.createObjectNode().put("goalId", goalId);
+        body.set("assetIds", objectMapper.valueToTree(List.of(assetId)));
+        mockMvc.perform(put("/assets/goal").header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body.toString()))
+                .andExpect(status().isNoContent());
+    }
+
+    private JsonNode listedAsset(String field, String value) throws Exception {
+        String response = mockMvc.perform(get("/assets").header("Authorization", token))
+                .andReturn().getResponse().getContentAsString();
+        for (JsonNode asset : objectMapper.readTree(response)) {
+            if (asset.get(field).asText().equals(value)) {
+                return asset;
+            }
+        }
+        throw new AssertionError("asset not listed");
+    }
+
+    private String assetId(String name) throws Exception {
+        return listedAsset("name", name).get("id").asText();
+    }
+
+    private String assetIdByValue(String value) throws Exception {
+        // Jackson reads 100.00 back as "100.0"
+        return listedAsset("currentValue", String.valueOf(Double.parseDouble(value))).get("id").asText();
+    }
+
+    private String goalOf(String nameOrId) throws Exception {
+        JsonNode asset = nameOrId.matches("[0-9a-f-]{36}")
+                ? listedAsset("id", nameOrId)
+                : listedAsset("name", nameOrId);
+        return asset.get("goalStatus").asText() + " " + asset.get("goalId").asText();
     }
 
     private void stubAlfa(List<PluggyInvestment> investments) {

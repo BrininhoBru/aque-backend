@@ -4,18 +4,26 @@ import com.aque.BaseIntegrationTest;
 import com.aque.category.dto.request.CategoryRequest;
 import com.aque.recurring.RecurringGenerationRepository;
 import com.aque.recurring.RecurringTransactionRepository;
+import com.aque.transaction.Transaction;
 import com.aque.transaction.TransactionRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.math.BigDecimal;
+
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @AutoConfigureMockMvc
+@ExtendWith(OutputCaptureExtension.class)
 class CategoryControllerTest extends BaseIntegrationTest {
 
     @Autowired
@@ -104,6 +112,26 @@ class CategoryControllerTest extends BaseIntegrationTest {
         mockMvc.perform(delete("/categories/" + custom.getId())
                         .header("Authorization", token))
                 .andExpect(status().isNoContent());
+    }
+
+    // refreshing never fixes this one, so it must not get the 409 of concurrent changes
+    @Test
+    void excluirCategoriaEmUso_naoPedeParaAtualizarNemLogaODetalheDoBanco(CapturedOutput output) throws Exception {
+        Transaction transaction = new Transaction();
+        transaction.setDescription("Compra ficticia");
+        transaction.setCategory(custom);
+        transaction.setType(CategoryType.DESPESA);
+        transaction.setReferenceMonth(10);
+        transaction.setReferenceYear(2026);
+        transaction.setAmountExpected(BigDecimal.TEN);
+        transactionRepository.save(transaction);
+
+        mockMvc.perform(delete("/categories/" + custom.getId())
+                        .header("Authorization", token))
+                .andExpect(status().isInternalServerError());
+
+        assertThat(output).contains("transactions_category_id_fkey")
+                .doesNotContain("Key (id)");
     }
 
     @Test

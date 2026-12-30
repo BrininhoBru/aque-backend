@@ -55,7 +55,7 @@ Scheduled job (`RecurringTransactionJob`) runs outside the request cycle, writin
 
 ## Pattern Overview
 
-**Overall:** Layered / package-by-feature monolith (Spring Boot 3, Java 25). Each business domain (`auth`, `user`, `category`, `person`, `transaction`, `recurring`, `split`, `dashboard`) is a self-contained vertical slice: Controller → Service → Repository → Entity, plus a local `dto/` folder.
+**Overall:** Layered / package-by-feature monolith (Spring Boot 3, Java 25). Each business domain (`auth`, `user`, `category`, `person`, `transaction`, `recurring`, `split`, `dashboard`, `asset`, `goal`) is a self-contained vertical slice: Controller → Service → Repository → Entity, plus a local `dto/` folder.
 
 **Key characteristics:**
 - No separate "domain model" vs "persistence model" split — the JPA `@Entity` doubles as the domain object; DTOs (Java records) are the only translation boundary.
@@ -147,7 +147,7 @@ Scheduled job (`RecurringTransactionJob`) runs outside the request cycle, writin
 
 **`AqueBackendApplication.main`:** `src/main/java/com/aque/AqueBackendApplication.java` — Spring Boot bootstrap, `@EnableScheduling` activates cron-based jobs.
 
-**REST Controllers:** `src/main/java/com/aque/<domain>/<Domain>Controller.java` — per-domain CRUD/query endpoints under `/api` (`auth`, `category`, `dashboard`, `person`, `recurring`, `split`, `transaction`, `health`).
+**REST Controllers:** `src/main/java/com/aque/<domain>/<Domain>Controller.java` — per-domain CRUD/query endpoints under `/api` (`auth`, `asset`, `category`, `dashboard`, `goal`, `person`, `recurring`, `split`, `transaction`, `health`).
 
 **`RecurringTransactionJob`:** `src/main/java/com/aque/recurring/RecurringTransactionJob.java` — Spring `@Scheduled` cron (monthly), or direct call to `generate(year, month)` (used by tests/manual invocation).
 
@@ -155,7 +155,7 @@ Scheduled job (`RecurringTransactionJob`) runs outside the request cycle, writin
 
 - **Threading:** Standard servlet thread-per-request model (Spring MVC on embedded Tomcat); the scheduled job runs on Spring's task scheduler thread, not a request thread — no explicit worker-thread pool configured.
 - **Global state:** None — no static mutable fields or singleton caches outside Spring-managed singleton beans (themselves stateless service/repository/filter beans).
-- **Circular imports:** None between domain packages; dependencies are one-directional at the repository level (e.g. `transaction` → `category`, `recurring` → `transaction`, never the reverse).
+- **Circular imports:** one, between `asset` and `goal`: `AssetService` uses the goal and link repositories (linking assets), `GoalService` uses `AssetRepository` (saved amounts). Elsewhere dependencies are one-directional at the repository level (e.g. `transaction` → `category`, `recurring` → `transaction`, never the reverse).
 - **Schema changes:** `ddl-auto=validate` — Hibernate never auto-generates schema. New columns/tables require a new Flyway migration in `src/main/resources/db/migration/V{n}__description.sql`.
 - **Auth boundary:** every route requires a valid JWT except `/auth/login`, `/health`, and Swagger UI/OpenAPI paths (`src/main/java/com/aque/config/SecurityConfig.java`).
 - **CORS:** explicit `CorsConfigurationSource` bean, allowed origins driven by `app.cors.allowed-origins` (env `CORS_ALLOWED_ORIGINS`, empty by default — same-origin only until a split-origin deploy sets it).
@@ -183,6 +183,7 @@ Scheduled job (`RecurringTransactionJob`) runs outside the request cycle, writin
 - Bean validation (`@Valid` on request DTOs): `MethodArgumentNotValidException` → field-name/message map (`400`).
 - Query-param constraint violations: `ConstraintViolationException` → concatenated `field: message` string (`400`).
 - Auth failures: `BadCredentialsException` → hardcoded `401` message ("Credenciais inválidas").
+- Concurrent changes (`ConcurrencyFailureException`, or a broken `goal_links_*` constraint): `409` asking to refresh the page. Other `DataIntegrityViolationException`: `500`, logging only SQLState and constraint. Hibernate's own SQL error log is off, because the database detail carries names and values.
 - Everything else: caught by a generic `Exception` handler, logged at `error` level, returns a generic `500` body (no internal detail leaked).
 
 ## Cross-Cutting Concerns
