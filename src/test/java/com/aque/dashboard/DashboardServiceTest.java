@@ -51,6 +51,10 @@ class DashboardServiceTest {
                 .thenReturn(BigDecimal.valueOf(3000));
         when(transactionRepository.sumPaid(3, 2026, CategoryType.DESPESA, TransactionStatus.PAGO))
                 .thenReturn(BigDecimal.valueOf(1000));
+        when(transactionRepository.sumPending(3, 2026, CategoryType.RECEITA))
+                .thenReturn(BigDecimal.valueOf(1000));
+        when(transactionRepository.sumPending(3, 2026, CategoryType.DESPESA))
+                .thenReturn(BigDecimal.valueOf(2000));
         when(transactionRepository.sumOverdue(CategoryType.DESPESA))
                 .thenReturn(BigDecimal.valueOf(200));
         when(transactionRepository.countOverdue(CategoryType.DESPESA))
