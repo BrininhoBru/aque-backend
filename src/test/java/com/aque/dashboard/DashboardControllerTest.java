@@ -190,7 +190,7 @@ class DashboardControllerTest extends BaseIntegrationTest {
 
     @ParameterizedTest
     @EnumSource(CategoryType.class)
-    void getSummary_paidBelowExpected_leavesNothingPending(CategoryType type) throws Exception {
+    void getSummary_paidBelowExpected_addsNothingToPending(CategoryType type) throws Exception {
         Category category = category(type);
         transaction(category, "100", "80");
         transaction(category, "200", null);
