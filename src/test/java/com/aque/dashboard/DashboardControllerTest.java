@@ -180,7 +180,7 @@ class DashboardControllerTest extends BaseIntegrationTest {
 
     @ParameterizedTest
     @EnumSource(CategoryType.class)
-    void getSummary_paidAboveExpected_doesNotReduceOtherPending(CategoryType type) throws Exception {
+    void getSummary_pagoAcimaDoPrevisto_naoReduzOPendenteDasOutras(CategoryType type) throws Exception {
         Category category = category(type);
         transaction(category, "100", "130");
         transaction(category, "200", null);
@@ -190,7 +190,7 @@ class DashboardControllerTest extends BaseIntegrationTest {
 
     @ParameterizedTest
     @EnumSource(CategoryType.class)
-    void getSummary_paidBelowExpected_addsNothingToPending(CategoryType type) throws Exception {
+    void getSummary_pagoAbaixoDoPrevisto_naoDeixaPendente(CategoryType type) throws Exception {
         Category category = category(type);
         transaction(category, "100", "80");
         transaction(category, "200", null);
@@ -200,7 +200,7 @@ class DashboardControllerTest extends BaseIntegrationTest {
 
     @ParameterizedTest
     @EnumSource(CategoryType.class)
-    void getSummary_everythingPaid_pendingIsZero(CategoryType type) throws Exception {
+    void getSummary_tudoPago_pendenteEhZero(CategoryType type) throws Exception {
         Category category = category(type);
         transaction(category, "100", "130");
         transaction(category, "200", "200");
