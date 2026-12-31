@@ -18,6 +18,8 @@ import com.aque.transaction.TransactionStatus;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.web.servlet.MockMvc;
@@ -176,11 +178,73 @@ class DashboardControllerTest extends BaseIntegrationTest {
         assertThat(json.get("totalOverdueCount").asLong()).isEqualTo(1L);
     }
 
+    @ParameterizedTest
+    @EnumSource(CategoryType.class)
+    void getSummary_pagoAcimaDoPrevisto_naoReduzOPendenteDasOutras(CategoryType type) throws Exception {
+        Category category = category(type);
+        transaction(category, "100", "130");
+        transaction(category, "200", null);
+
+        assertThat(pendingTotal(type)).isEqualByComparingTo("200");
+    }
+
+    @ParameterizedTest
+    @EnumSource(CategoryType.class)
+    void getSummary_pagoAbaixoDoPrevisto_naoDeixaPendente(CategoryType type) throws Exception {
+        Category category = category(type);
+        transaction(category, "100", "80");
+        transaction(category, "200", null);
+
+        assertThat(pendingTotal(type)).isEqualByComparingTo("200");
+    }
+
+    @ParameterizedTest
+    @EnumSource(CategoryType.class)
+    void getSummary_tudoPago_pendenteEhZero(CategoryType type) throws Exception {
+        Category category = category(type);
+        transaction(category, "100", "130");
+        transaction(category, "200", "200");
+
+        assertThat(pendingTotal(type)).isEqualByComparingTo("0");
+    }
+
     @Test
     void mesInvalido_deveRetornar400() throws Exception {
         mockMvc.perform(get("/dashboard/summary/2026/13")
                         .header("Authorization", token))
                 .andExpect(status().isBadRequest());
+    }
+
+    private Category category(CategoryType type) {
+        Category category = new Category();
+        category.setName("Category");
+        category.setType(type);
+        category.setPredefined(false);
+        return categoryRepository.save(category);
+    }
+
+    private void transaction(Category category, String amountExpected, String amountPaid) {
+        Transaction transaction = new Transaction();
+        transaction.setDescription("Bill");
+        transaction.setCategory(category);
+        transaction.setType(category.getType());
+        transaction.setReferenceMonth(3);
+        transaction.setReferenceYear(2026);
+        transaction.setAmountExpected(new BigDecimal(amountExpected));
+        if (amountPaid != null) {
+            transaction.setAmountPaid(new BigDecimal(amountPaid));
+        }
+        transaction.setStatus(amountPaid == null ? TransactionStatus.PENDENTE : TransactionStatus.PAGO);
+        transactionRepository.save(transaction);
+    }
+
+    private BigDecimal pendingTotal(CategoryType type) throws Exception {
+        MvcResult result = mockMvc.perform(get("/dashboard/summary/2026/3")
+                        .header("Authorization", token))
+                .andExpect(status().isOk())
+                .andReturn();
+        String field = type == CategoryType.RECEITA ? "totalIncomePending" : "totalExpensePending";
+        return new BigDecimal(objectMapper.readTree(result.getResponse().getContentAsString()).get(field).asText());
     }
 
     private SplitRuleItem item(SplitRule rule, Person person, String percentage) {

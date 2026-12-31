@@ -56,8 +56,8 @@ public class DashboardService {
                 expensePaid,
                 incomeExpected.subtract(expenseExpected),
                 incomePaid.subtract(expensePaid),
-                incomeExpected.subtract(incomePaid),
-                expenseExpected.subtract(expensePaid),
+                transactionRepository.sumPending(month, year, CategoryType.RECEITA),
+                transactionRepository.sumPending(month, year, CategoryType.DESPESA),
                 overdueAmount,
                 overdueCount
         );

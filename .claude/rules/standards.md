@@ -5,12 +5,14 @@ esta não deve ser removida ou relaxada ao adaptar o template — apenas os coma
 ferramentas de exemplo devem ser ajustados para a stack de cada repositório.
 
 ## Idioma do código
-- Todo o código é escrito em **inglês**: nomes de variáveis, funções,
-  métodos, classes, interfaces, tabelas/colunas de banco, branches e comentários
-- Isso vale também para testes: nomes de métodos de teste e mensagens de assert em inglês
+- **Código em inglês**: nomes de variáveis, funções, métodos, classes, interfaces,
+  tabelas/colunas de banco e branches
+- **Testes descritos em português**: nomes de métodos de teste e mensagens de assert.
+  Variáveis e métodos auxiliares dentro do teste são código, então ficam em inglês
+- **Comentários em português**
 - Termos de domínio de negócio específicos do time (nomes próprios, siglas internas sem
   tradução natural) podem permanecer como estão — não force uma tradução artificial
-- Commits seguem o mesmo padrão — ver skill `commit-msg`
+- Idioma dos commits: ver a skill `commit-msg`
 - **Código legado em português**: essa regra vale para código novo. Não renomeie em massa
   identificadores existentes só para adequá-los ao padrão — isso é um refactor arriscado
   (quebra referências, integrações, histórico de `git blame`). Renomear código legado é
